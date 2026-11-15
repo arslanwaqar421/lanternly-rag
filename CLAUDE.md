@@ -10,15 +10,15 @@ A staged **learning project**: a RAG support chatbot for "Lanternly", a fictiona
 
 ## Commands
 
-No test suite, linter, or build step exists. Run everything as modules from the repo root (imports are `rag.*` / `scripts.*`):
+No test suite, linter, or build step exists. Dependencies are managed with **uv** (`pyproject.toml` + `uv.lock`, Python pinned to 3.12 in `.python-version`). Never use pip or a requirements.txt; add deps with `uv add <pkg>`. Torch comes from the PyTorch CPU index on Linux/Windows (see `[tool.uv.sources]`). Run everything as modules from the repo root (imports are `rag.*` / `scripts.*`):
 
 ```bash
 docker compose up -d                      # Postgres 17 + pgvector on localhost:5433 (user/pass/db: rag)
-source .venv/bin/activate && pip install -r requirements.txt
+uv sync
 cp .env.example .env                      # needs OPENROUTER_API_KEY
-python -m scripts.ingest                  # drops & recreates the chunks table, re-embeds all docs
-python -m scripts.search "ERR_4013" -k 8  # retrieval only, no LLM, free — main debugging tool
-python -m scripts.chat --show-chunks      # interactive bot; /sources, /reset, /quit
+uv run python -m scripts.ingest                  # drops & recreates the chunks table, re-embeds all docs
+uv run python -m scripts.search "ERR_4013" -k 8  # retrieval only, no LLM, free — main debugging tool
+uv run python -m scripts.chat --show-chunks      # interactive bot; /sources, /reset, /quit
 ```
 
 Re-run `ingest` after changing `CHUNK_SIZE`, `CHUNK_OVERLAP`, `EMBED_MODEL`, chunking code, or docs. `TOP_K` takes effect without re-ingesting.

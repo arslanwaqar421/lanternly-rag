@@ -1,0 +1,24 @@
+[project]
+name = "lanternly-rag"
+version = "0.1.0"
+description = "Learning project: a staged RAG support chatbot for the fictional Lanternly SaaS"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "pgvector>=0.3",
+    "sentence-transformers>=3.0",
+    "torch>=2.4",
+    "openai>=1.40",
+    "python-dotenv>=1.0",
+]
+
+# CPU-only torch on Linux/Windows: a much smaller download than the default CUDA build.
+# macOS wheels on PyPI are already CPU/MPS-only.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

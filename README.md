@@ -13,30 +13,28 @@ start with the most naive RAG possible, measure it, then fix the gaps one at a t
 
 ## Setup
 
-Requires Python 3.10+ and Docker.
+Requires [uv](https://docs.astral.sh/uv/) and Docker. uv installs Python 3.12 for you (pinned in `.python-version`).
 
 ```bash
 # 1. Database (Postgres 17 + pgvector), exposed on localhost:5433
 docker compose up -d
 
-# 2. Python environment
-python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
-# Optional but recommended on Linux/Windows without a GPU: CPU-only torch is a much smaller download
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+# 2. Python environment (creates .venv from uv.lock; CPU-only torch on Linux/Windows)
+uv sync
 
 # 3. Config
 cp .env.example .env                 # then put your OpenRouter key in .env
                                      # and check LLM_MODEL is a slug listed on openrouter.ai/models
 
 # 4. Index the docs (first run downloads the embedding model, ~130 MB)
-python -m scripts.ingest
+uv run python -m scripts.ingest
 
 # 5. Use it
-python -m scripts.search "What does ERR_4012 mean?"   # retrieval only, no LLM, free
-python -m scripts.chat --show-chunks                  # the chatbot
+uv run python -m scripts.search "What does ERR_4012 mean?"   # retrieval only, no LLM, free
+uv run python -m scripts.chat --show-chunks                  # the chatbot
 ```
+
+Add a dependency with `uv add <pkg>` (never pip); it updates `pyproject.toml` and `uv.lock`.
 
 ## Project layout
 
@@ -80,8 +78,8 @@ Every one of these maps to a category in `golden.jsonl`, so the Stage 2 report w
 
 Write down your prediction *before* running each one.
 
-1. `python -m scripts.search "ERR_4013"`: is the right section #1? Does ERR_4012 outrank it?
+1. `uv run python -m scripts.search "ERR_4013"`: is the right section #1? Does ERR_4012 outrank it?
 2. In chat with `--show-chunks`, ask **"How long do refunds take?"**. Which refund policy doc(s) come back: 2026, 2024, or both? Which number does the bot give?
 3. Ask **"What does ERR_4012 mean?"**, then **"How do I fix it?"**. Look at what was retrieved for the second question.
 4. Ask **"Who is the CEO of Lanternly?"** (not in the docs). Does it admit that, or invent someone?
-5. Set `CHUNK_SIZE=200` in `.env`, re-run ingest, and repeat question 2. Then try `CHUNK_SIZE=1500`. What changes?
+5. Set `CHUNK_SIZE=200` in `.env`, re-run `uv run python -m scripts.ingest`, and repeat question 2. Then try `CHUNK_SIZE=1500`. What changes?

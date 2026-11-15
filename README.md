@@ -9,7 +9,7 @@ start with the most naive RAG possible, measure it, then fix the gaps one at a t
 | 1 | Naive RAG: fixed-size chunks → embeddings → top-k → LLM, plus a chat CLI | ✅ done |
 | 2 | Evaluation harness: recall@k, MRR, LLM-judged correctness & faithfulness → baseline report | next |
 | 3+ | Fix gaps one by one (chunking, hybrid search, re-ranking, query rewriting, prompting), re-measuring each time | |
-| final | FastAPI chat endpoint | |
+| app | FastAPI app + minimal in-app chat UI (`app/`) | ✅ done |
 
 ## Setup
 
@@ -31,7 +31,8 @@ uv run python -m scripts.ingest
 
 # 5. Use it
 uv run python -m scripts.search "What does ERR_4012 mean?"   # retrieval only, no LLM, free
-uv run python -m scripts.chat --show-chunks                  # the chatbot
+uv run python -m scripts.chat --show-chunks                  # the chatbot (CLI)
+uv run fastapi dev                                           # web UI at http://127.0.0.1:8000, API docs at /docs
 ```
 
 Add a dependency with `uv add <pkg>` (never pip); it updates `pyproject.toml` and `uv.lock`.
@@ -51,6 +52,8 @@ rag/pipeline.py       retrieve → augment → generate (used by chat AND by the
 scripts/ingest.py     docs → chunks → vectors → Postgres
 scripts/search.py     debug retrieval without an LLM
 scripts/chat.py       interactive chatbot
+app/main.py           FastAPI: POST /api/chat, GET /api/search, GET /api/health, serves the UI at /
+app/static/index.html single-file chat UI (vanilla JS, no build step)
 ```
 
 ## How Stage 1 works

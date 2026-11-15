@@ -19,6 +19,7 @@ cp .env.example .env                      # needs OPENROUTER_API_KEY
 uv run python -m scripts.ingest                  # drops & recreates the chunks table, re-embeds all docs
 uv run python -m scripts.search "ERR_4013" -k 8  # retrieval only, no LLM, free — main debugging tool
 uv run python -m scripts.chat --show-chunks      # interactive bot; /sources, /reset, /quit
+uv run fastapi dev                               # web app on :8000 (entrypoint app.main:app set in [tool.fastapi])
 ```
 
 Re-run `ingest` after changing `CHUNK_SIZE`, `CHUNK_OVERLAP`, `EMBED_MODEL`, chunking code, or docs. `TOP_K` takes effect without re-ingesting.
@@ -29,6 +30,7 @@ Re-run `ingest` after changing `CHUNK_SIZE`, `CHUNK_OVERLAP`, `EMBED_MODEL`, chu
 - **Ingest** (`scripts/ingest.py`): `data/docs/*.md` → `chunking.fixed_size_chunks` → `Embedder.embed` (local sentence-transformers, normalized vectors) → `db.reset_schema` (drops table; vector dim comes from the model) → bulk insert into the single `chunks` table (`doc_path`, `chunk_index`, `content`, `embedding`). No ANN index — exact search.
 - **Retrieve** (`rag/retrieve.py`): one SQL query ordering by pgvector cosine distance `<=>`; score = `1 - distance`.
 - **Pipeline** (`rag/pipeline.py`): `RAGPipeline.ask(question, history)` → retrieve on the latest message only → chunks joined into `SYSTEM_PROMPT` → history + question → `llm.chat`. **This is the single entry point shared by the chat CLI and the (Stage 2) eval harness**, so measured behaviour equals user-facing behaviour — new eval code should call `ask()` rather than reimplement the loop.
+- **Web app** (`app/main.py`): thin FastAPI layer. The lifespan builds one `RAGPipeline` (DB connection + embedder) on `app.state`; endpoints are sync `def` because the pipeline blocks. The server is stateless: the browser keeps chat history and sends it with each `POST /api/chat`. A missing OpenRouter key surfaces as 503. `app/static/index.html` is a single vanilla-JS page served at `/`, with no build step.
 - **LLM** (`rag/llm.py`): OpenRouter through the `openai` SDK (`base_url=https://openrouter.ai/api/v1`), `temperature=0` for repeatable comparisons. Keep `LLM_MODEL` fixed while comparing stages.
 - Embedder and LLM client are lazily created singletons (`lru_cache`); the sentence-transformers import is deferred because it's slow.
 

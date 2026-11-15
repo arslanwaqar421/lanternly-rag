@@ -1,0 +1,26 @@
+"""All settings live in .env so we can change one knob at a time between experiments."""
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS_DIR = ROOT / "data" / "docs"
+EVAL_FILE = ROOT / "data" / "eval" / "golden.jsonl"
+
+
+@dataclass(frozen=True)
+class Settings:
+    openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
+    llm_model: str = os.getenv("LLM_MODEL", "deepseek/deepseek-chat")
+    embed_model: str = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
+    database_url: str = os.getenv("DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag")
+    chunk_size: int = int(os.getenv("CHUNK_SIZE", "500"))
+    chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "50"))
+    top_k: int = int(os.getenv("TOP_K", "4"))
+
+
+settings = Settings()

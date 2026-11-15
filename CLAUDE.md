@@ -1,0 +1,39 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A staged **learning project**: a RAG support chatbot for "Lanternly", a fictional SaaS. Stage 1 (naive RAG) is done on purpose with known weaknesses; Stage 2 (eval harness: recall@k, MRR, LLM-judged correctness & faithfulness → baseline report) is next; later stages fix one gap at a time and re-measure. See the stage table and the "gaps we left in on purpose" table in `README.md`.
+
+**The naivety is intentional.** Don't "fix" the deliberate Stage 1 gaps (character chunking, pure vector search, no metadata, history ignored by retrieval, minimal prompt, fixed k, missing bge query prefix) unless the task is explicitly to work on that stage. When you do fix one, change one knob at a time so the eval can attribute the difference, and keep the explanatory comments style (each module's docstring says what it deliberately doesn't do).
+
+## Commands
+
+No test suite, linter, or build step exists. Run everything as modules from the repo root (imports are `rag.*` / `scripts.*`):
+
+```bash
+docker compose up -d                      # Postgres 17 + pgvector on localhost:5433 (user/pass/db: rag)
+source .venv/bin/activate && pip install -r requirements.txt
+cp .env.example .env                      # needs OPENROUTER_API_KEY
+python -m scripts.ingest                  # drops & recreates the chunks table, re-embeds all docs
+python -m scripts.search "ERR_4013" -k 8  # retrieval only, no LLM, free — main debugging tool
+python -m scripts.chat --show-chunks      # interactive bot; /sources, /reset, /quit
+```
+
+Re-run `ingest` after changing `CHUNK_SIZE`, `CHUNK_OVERLAP`, `EMBED_MODEL`, chunking code, or docs. `TOP_K` takes effect without re-ingesting.
+
+## Architecture
+
+- **Config** (`rag/config.py`): every experiment knob comes from `.env` via a frozen `Settings` dataclass, evaluated at import time. Paths `DOCS_DIR` and `EVAL_FILE` are defined here.
+- **Ingest** (`scripts/ingest.py`): `data/docs/*.md` → `chunking.fixed_size_chunks` → `Embedder.embed` (local sentence-transformers, normalized vectors) → `db.reset_schema` (drops table; vector dim comes from the model) → bulk insert into the single `chunks` table (`doc_path`, `chunk_index`, `content`, `embedding`). No ANN index — exact search.
+- **Retrieve** (`rag/retrieve.py`): one SQL query ordering by pgvector cosine distance `<=>`; score = `1 - distance`.
+- **Pipeline** (`rag/pipeline.py`): `RAGPipeline.ask(question, history)` → retrieve on the latest message only → chunks joined into `SYSTEM_PROMPT` → history + question → `llm.chat`. **This is the single entry point shared by the chat CLI and the (Stage 2) eval harness**, so measured behaviour equals user-facing behaviour — new eval code should call `ask()` rather than reimplement the loop.
+- **LLM** (`rag/llm.py`): OpenRouter through the `openai` SDK (`base_url=https://openrouter.ai/api/v1`), `temperature=0` for repeatable comparisons. Keep `LLM_MODEL` fixed while comparing stages.
+- Embedder and LLM client are lazily created singletons (`lru_cache`); the sentence-transformers import is deferred because it's slow.
+
+## Data
+
+- `data/docs/`: 15 help-center articles with YAML front matter (`title`, `category`, `effective_date`, `superseded_date`, `region`, `status`). Front matter is currently embedded as plain text, not stored as metadata. The corpus contains deliberate traps (e.g. `refund-policy-2024.md` is superseded by `refund-policy-2026.md`; region-specific rules; similar error codes like ERR_4012/ERR_4013). Don't edit docs in ways that remove these traps.
+- `data/eval/golden.jsonl`: 31 questions, fields `id`, `category`, `question`, `expected_answer`, `evidence` (substrings that should appear in retrieved chunks — usable for recall@k/MRR), `answerable`. Categories: simple, exact_code, vocabulary, outdated_trap, multi_hop, unanswerable, follow_up, region, comparison, step_back, partial — each maps to a Stage 1 gap.
+- `results/` is gitignored (intended for eval output).

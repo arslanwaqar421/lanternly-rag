@@ -88,3 +88,8 @@ def health() -> dict:
         raise HTTPException(status_code=503, detail="No chunks table yet: run `uv run python -m scripts.ingest`.")
     return {"status": "ok", "chunks": n, "llm_model": settings.llm_model, "top_k": settings.top_k}
 
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")

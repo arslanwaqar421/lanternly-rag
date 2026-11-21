@@ -56,23 +56,117 @@
     border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 42px; max-height: 160px;
   }
   textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  form button { background: var(--accent); color: #fff; border-color: transparent; }
+  form button, button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { border-radius: 8px; padding: 5px 12px; }
+  .tabs button[aria-selected="true"] { background: var(--user); border-color: var(--accent); }
+  .view[hidden] { display: none !important; }
+  #chat-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #eval-view { flex: 1; overflow-y: auto; padding: 16px; }
+  .wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; }
+  .card h2 small { font-weight: 400; color: var(--muted); }
+  .knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; }
+  .knobs .wide { grid-column: span 2; }
+  .knobs label, .field { display: flex; flex-direction: column; align-items: stretch; gap: 3px; font-size: 12px; cursor: default; }
+  .knobs input[type=text], .knobs input[type=number] {
+    font: inherit; font-size: 13px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+  }
+  .hint { font-size: 11px; color: var(--muted); }
+  .warn { color: var(--accent); }
+  .cats { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
+  .cats label { flex-direction: row; font-size: 12px; cursor: pointer; }
+  .row { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  progress { flex: 1; min-width: 160px; height: 8px; accent-color: var(--accent); }
+  .err { color: var(--error); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: var(--bg); }
+  tr.selected td { background: var(--user); }
+  .delta { font-size: 11px; margin-left: 4px; }
+  .up { color: #2e7d32; } .down { color: var(--error); }
+  @media (prefers-color-scheme: dark) { .up { color: #81c784; } }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .metric { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .metric .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .metric .l { font-size: 12px; color: var(--muted); }
+  .bar { height: 4px; border-radius: 2px; background: var(--border); margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .cfg { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+  .pill.ok { color: #2e7d32; border-color: currentColor; }
+  .pill.mid { color: var(--accent); border-color: currentColor; }
+  .pill.bad { color: var(--error); border-color: currentColor; }
+  .q details { margin: 0; color: var(--text); }
+  .q summary { list-style: none; }
+  .q .body { padding: 8px 0 4px; display: grid; gap: 8px; font-size: 13px; }
+  .q .body .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .q .body .t { white-space: pre-wrap; }
+  .ev-hit { color: #2e7d32; } .ev-miss { color: var(--error); }
+  .filters { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+  .filters select { font: inherit; font-size: 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
 </style>
 </head>
 <body>
 <header>
   <h1><span>●</span> Lanternly Support</h1>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" data-view="chat-view" aria-selected="true">Chat</button>
+    <button type="button" role="tab" data-view="eval-view" aria-selected="false">Evaluate</button>
+  </nav>
   <span id="status">connecting…</span>
-  <label><input type="checkbox" id="show-sources" checked> sources</label>
-  <button id="reset" type="button">New chat</button>
+  <span class="chat-only"><label><input type="checkbox" id="show-sources" checked> sources</label></span>
+  <button id="reset" type="button" class="chat-only">New chat</button>
 </header>
 
+<section id="chat-view" class="view">
 <main><div class="thread" id="thread"><p class="empty">Ask anything about Lanternly. Try “What does ERR_4012 mean?”</p></div></main>
 
 <form id="form">
   <textarea id="input" rows="1" placeholder="Ask a question… (Enter to send, Shift+Enter for newline)" autofocus></textarea>
   <button id="send">Send</button>
 </form>
+</section>
+
+<section id="eval-view" class="view" hidden>
+<div class="wrap">
+  <div class="card">
+    <h2>Tune &amp; run <small id="golden-info"></small></h2>
+    <div class="knobs">
+      <label>top_k <input type="number" id="k-top_k" min="1" max="50"><span class="hint">no re-index needed</span></label>
+      <label>chunk_size <input type="number" id="k-chunk_size" min="50" max="8000"><span class="hint">needs re-index</span></label>
+      <label>chunk_overlap <input type="number" id="k-chunk_overlap" min="0"><span class="hint">needs re-index</span></label>
+      <label class="wide">llm_model <input type="text" id="k-llm_model"><span class="hint">OpenRouter slug that answers</span></label>
+      <label class="wide">judge_model <input type="text" id="k-judge_model"><span class="hint">OpenRouter slug that grades</span></label>
+      <label class="wide">label <input type="text" id="k-label" placeholder="e.g. k=8"><span class="hint">to tell runs apart</span></label>
+    </div>
+    <div class="cats" id="cats"></div>
+    <div class="row">
+      <label style="flex-direction:row;font-size:13px;cursor:pointer"><input type="checkbox" id="k-reindex"> Re-index with these chunk settings first</label>
+      <span class="hint warn" id="reindex-warn" hidden>Rebuilds the shared <code>chunks</code> table, so Chat will use the new chunks too.</span>
+    </div>
+    <div class="row">
+      <button type="button" class="primary" id="run-eval">Run evaluation</button>
+      <button type="button" id="reset-knobs">Reset to .env</button>
+      <progress id="eval-progress" max="1" value="0" hidden></progress>
+      <span class="hint" id="eval-phase"></span>
+    </div>
+    <div class="err" id="eval-error"></div>
+  </div>
+
+  <div class="card">
+    <h2>Runs <small>click a row for detail · ◉ = baseline that deltas compare against</small></h2>
+    <div id="runs"><p class="hint">No runs yet. Set the knobs above and run one.</p></div>
+  </div>
+
+  <div class="card" id="detail" hidden></div>
+</div>
+</section>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -163,12 +257,287 @@ $("show-sources").addEventListener("change", (e) => {
   document.querySelectorAll(".sources").forEach((d) => (d.hidden = !e.target.checked));
 });
 
-fetch("/api/health")
-  .then(async (r) => {
-    const d = await r.json();
-    $("status").textContent = r.ok ? `${d.chunks} chunks · ${d.llm_model} · k=${d.top_k}` : d.detail;
+function refreshHealth() {
+  fetch("/api/health")
+    .then(async (r) => {
+      const d = await r.json();
+      $("status").textContent = r.ok ? `${d.chunks} chunks · ${d.llm_model} · k=${d.top_k}` : d.detail;
+    })
+    .catch(() => ($("status").textContent = "API unreachable"));
+}
+refreshHealth();
+
+// ---------------- Tabs ----------------
+document.querySelectorAll(".tabs button").forEach((b) =>
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
+    document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== b.dataset.view));
+    const chat = b.dataset.view === "chat-view";
+    document.querySelectorAll(".chat-only").forEach((el) => (el.hidden = !chat));
+    if (!chat) initEval();
   })
-  .catch(() => ($("status").textContent = "API unreachable"));
+);
+
+// ---------------- Evaluate ----------------
+const KNOBS = ["top_k", "chunk_size", "chunk_overlap", "llm_model", "judge_model", "label"];
+const METRICS = [
+  ["recall_at_k", "Recall@k", "share of evidence snippets found in the top-k chunks"],
+  ["hit_at_k", "Hit@k", "at least one evidence snippet retrieved"],
+  ["mrr", "MRR", "1 / rank of the first chunk with evidence"],
+  ["correctness", "Correctness", "LLM judge vs expected answer (partial = 0.5)"],
+  ["faithfulness", "Faithfulness", "LLM judge: answer supported by retrieved chunks"],
+];
+let evalCfg = null, runs = [], baselineId = localStorage.getItem("eval-baseline"), selectedId = null, polling = null;
+
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter((k) => k != null));
+  return e;
+};
+const fmt = (v) => (v == null ? "–" : v.toFixed(3));
+
+async function getJSON(url, opts) {
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `HTTP ${r.status}`);
+  return d;
+}
+
+async function initEval() {
+  if (!evalCfg) {
+    try {
+      evalCfg = await getJSON("/api/eval/config");
+    } catch (e) {
+      $("eval-error").textContent = e.message;
+      return;
+    }
+    setKnobs(evalCfg.defaults);
+    $("golden-info").textContent = `· golden set: ${evalCfg.n_questions} questions · embed ${evalCfg.embed_model}`;
+    const cats = $("cats");
+    cats.append(el("span", { className: "hint", textContent: "categories:" }));
+    Object.entries(evalCfg.categories).forEach(([c, n]) => {
+      const cb = el("input", { type: "checkbox", checked: true, value: c });
+      cats.append(el("label", {}, cb, ` ${c} (${n})`));
+    });
+  }
+  await loadRuns();
+  pollStatus();
+}
+
+function setKnobs(cfg) {
+  KNOBS.forEach((k) => { if (cfg[k] != null) $("k-" + k).value = cfg[k]; });
+  $("k-reindex").checked = false;
+  $("reindex-warn").hidden = true;
+}
+
+$("k-reindex").addEventListener("change", (e) => ($("reindex-warn").hidden = !e.target.checked));
+$("reset-knobs").addEventListener("click", () => {
+  setKnobs({ ...evalCfg.defaults, label: "" });
+  document.querySelectorAll("#cats input").forEach((c) => (c.checked = true));
+});
+
+$("run-eval").addEventListener("click", async () => {
+  $("eval-error").textContent = "";
+  const body = {};
+  KNOBS.forEach((k) => {
+    const v = $("k-" + k).value.trim();
+    body[k] = $("k-" + k).type === "number" ? Number(v) : v;
+  });
+  body.reindex = $("k-reindex").checked;
+  const all = [...document.querySelectorAll("#cats input")];
+  const picked = all.filter((c) => c.checked).map((c) => c.value);
+  if (!picked.length) return ($("eval-error").textContent = "Pick at least one category.");
+  body.categories = picked.length === all.length ? null : picked;
+  try {
+    await getJSON("/api/eval/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    pollStatus();
+  } catch (e) {
+    $("eval-error").textContent = e.message;
+  }
+});
+
+async function pollStatus() {
+  clearTimeout(polling);
+  let st;
+  try { st = await getJSON("/api/eval/status"); } catch { return; }
+  const prog = $("eval-progress");
+  $("run-eval").disabled = st.running;
+  prog.hidden = !st.running;
+  if (st.running) {
+    prog.max = st.total || 1;
+    prog.value = st.done;
+    $("eval-phase").textContent = st.phase === "reindexing" ? "Re-indexing docs…" : `${st.phase} ${st.done}/${st.total}`;
+    polling = setTimeout(pollStatus, 1500);
+  } else {
+    $("eval-phase").textContent = st.phase === "finished" ? "Done." : "";
+    if (st.error) $("eval-error").textContent = "Run failed: " + st.error;
+    if (st.last_run_id && !runs.some((r) => r.id === st.last_run_id)) {
+      await loadRuns();
+      showRun(st.last_run_id);
+      refreshHealth();
+    }
+  }
+}
+
+async function loadRuns() {
+  runs = await getJSON("/api/eval/runs").catch(() => []);
+  if (!runs.some((r) => r.id === baselineId)) baselineId = runs.length ? runs[runs.length - 1].id : null;
+  renderRuns();
+}
+
+function deltaSpan(v, base) {
+  if (v == null || base == null) return null;
+  const d = v - base;
+  if (Math.abs(d) < 0.0005) return null;
+  return el("span", { className: "delta " + (d > 0 ? "up" : "down"), textContent: (d > 0 ? "+" : "") + d.toFixed(3) });
+}
+
+function renderRuns() {
+  const box = $("runs");
+  box.innerHTML = "";
+  if (!runs.length) return box.append(el("p", { className: "hint", textContent: "No runs yet. Set the knobs above and run one." }));
+  const base = runs.find((r) => r.id === baselineId);
+  const thead = el("tr", {},
+    el("th", { textContent: "◉" }), el("th", { textContent: "When" }), el("th", { textContent: "Label" }),
+    el("th", { className: "num", textContent: "k" }), el("th", { className: "num", textContent: "chunk" }),
+    el("th", { textContent: "LLM" }), el("th", { className: "num", textContent: "n" }),
+    ...METRICS.map(([, l]) => el("th", { className: "num", textContent: l })), el("th"));
+  const tbody = el("tbody");
+  runs.forEach((r) => {
+    const c = r.config;
+    const radio = el("input", { type: "radio", name: "baseline", checked: r.id === baselineId, title: "Use as baseline" });
+    radio.addEventListener("click", (e) => {
+      e.stopPropagation();
+      baselineId = r.id;
+      localStorage.setItem("eval-baseline", r.id);
+      renderRuns();
+      if (selectedId) showRun(selectedId);
+    });
+    const load = el("button", { type: "button", textContent: "Use knobs", title: "Copy this run's settings into the form" });
+    load.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setKnobs(c);
+      document.querySelectorAll("#cats input").forEach((cb) => (cb.checked = !c.categories || c.categories.includes(cb.value)));
+    });
+    const tr = el("tr", { className: "clickable" + (r.id === selectedId ? " selected" : "") },
+      el("td", {}, radio),
+      el("td", { textContent: new Date(r.started_at).toLocaleString() }),
+      el("td", { textContent: c.label || "" }),
+      el("td", { className: "num", textContent: c.top_k }),
+      el("td", { className: "num", textContent: `${c.chunk_size}/${c.chunk_overlap}` }),
+      el("td", { textContent: c.llm_model }),
+      el("td", { className: "num", textContent: r.summary.n }),
+      ...METRICS.map(([m]) => el("td", { className: "num" }, fmt(r.summary[m]),
+        base && base.id !== r.id ? deltaSpan(r.summary[m], base.summary[m]) : null)),
+      el("td", {}, load));
+    tr.addEventListener("click", () => showRun(r.id));
+    tbody.append(tr);
+  });
+  box.append(el("table", {}, el("thead", {}, thead), tbody));
+}
+
+function verdictPill(score, text) {
+  const cls = score == null ? "" : score >= 1 ? "ok" : score > 0 ? "mid" : "bad";
+  return el("span", { className: "pill " + cls, textContent: text });
+}
+
+async function showRun(id) {
+  selectedId = id;
+  renderRuns();
+  const box = $("detail");
+  box.hidden = false;
+  box.innerHTML = "<p class='hint'>Loading…</p>";
+  let rep;
+  try { rep = await getJSON("/api/eval/runs/" + encodeURIComponent(id)); }
+  catch (e) { box.innerHTML = ""; return box.append(el("p", { className: "err", textContent: e.message })); }
+  const base = runs.find((r) => r.id === baselineId && r.id !== id);
+  const c = rep.config, s = rep.summary;
+  box.innerHTML = "";
+  box.append(el("h2", {}, `Run ${new Date(rep.started_at).toLocaleString()} `,
+    el("small", { textContent: c.label ? `· ${c.label}` : "" })));
+  box.append(el("div", { className: "cfg", textContent:
+    `LLM ${c.llm_model} · judge ${c.judge_model} · embed ${c.embed_model} · k=${c.top_k} · ` +
+    `chunks ${c.chunk_size}/${c.chunk_overlap}${c.reindexed ? " (re-indexed)" : ""} · ${c.n_chunks} chunks · ` +
+    `${s.n} questions (${s.n_answerable} answerable) · ${rep.duration_s}s` + (s.errors ? ` · ${s.errors} errors` : "") +
+    (base ? ` · deltas vs ${base.config.label || new Date(base.started_at).toLocaleString()}` : "") }));
+
+  // Headline metric tiles
+  const tiles = el("div", { className: "metrics" });
+  METRICS.forEach(([m, label, hint]) => {
+    const v = s[m];
+    tiles.append(el("div", { className: "metric", title: hint },
+      el("div", { className: "l", textContent: label }),
+      el("div", { className: "v" }, fmt(v), base ? deltaSpan(v, base.summary[m]) : null),
+      el("div", { className: "bar" }, el("i", { style: `width:${(v || 0) * 100}%` }))));
+  });
+  box.append(tiles);
+
+  // Per-category table
+  box.append(el("h2", { style: "margin-top:16px", textContent: "By category" }));
+  const ct = el("tbody");
+  Object.entries(rep.by_category).sort().forEach(([cat, cs]) => {
+    ct.append(el("tr", {}, el("td", { textContent: cat }), el("td", { className: "num", textContent: cs.n }),
+      ...METRICS.map(([m]) => el("td", { className: "num", textContent: fmt(cs[m]) }))));
+  });
+  box.append(el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: "Category" }),
+    el("th", { className: "num", textContent: "n" }), ...METRICS.map(([, l]) => el("th", { className: "num", textContent: l })))), ct));
+
+  // Per-question list with a filter
+  box.append(el("h2", { style: "margin-top:16px", textContent: "Questions" }));
+  const filter = el("select", {},
+    el("option", { value: "all", textContent: "All questions" }),
+    el("option", { value: "wrong", textContent: "Not fully correct" }),
+    el("option", { value: "miss", textContent: "Retrieval missed evidence" }),
+    el("option", { value: "unfaithful", textContent: "Unfaithful" }));
+  box.append(el("div", { className: "filters" }, "Show", filter));
+  const qt = el("tbody");
+  const renderQs = () => {
+    qt.innerHTML = "";
+    rep.results.filter((r) =>
+      filter.value === "all" ||
+      (filter.value === "wrong" && r.correctness !== 1) ||
+      (filter.value === "miss" && r.recall != null && r.recall < 1) ||
+      (filter.value === "unfaithful" && r.faithfulness === 0)
+    ).forEach((r) => qt.append(questionRow(r)));
+    if (!qt.children.length) qt.append(el("tr", {}, el("td", { colSpan: 7, className: "hint", textContent: "Nothing matches." })));
+  };
+  filter.addEventListener("change", renderQs);
+  renderQs();
+  box.append(el("table", {}, el("thead", {}, el("tr", {},
+    el("th", { textContent: "ID" }), el("th", { textContent: "Category" }), el("th", { textContent: "Question" }),
+    el("th", { className: "num", textContent: "Recall" }), el("th", { className: "num", textContent: "RR" }),
+    el("th", { textContent: "Correct" }), el("th", { textContent: "Faithful" }))), qt));
+}
+
+function questionRow(r) {
+  const body = el("div", { className: "body" });
+  const block = (k, t) => body.append(el("div", {}, el("div", { className: "k", textContent: k }), el("div", { className: "t", textContent: t })));
+  if (r.history?.length) block("History", r.history.map((m) => `${m.role}: ${m.content}`).join("\n"));
+  if (r.error) block("Error", r.error);
+  block("Expected", r.expected_answer);
+  block("Bot answer", r.answer);
+  block("Correctness judge", `${r.correctness_verdict}: ${r.correctness_reason}`);
+  block("Faithfulness judge", r.faithfulness_reason || "–");
+  if (r.evidence.length) {
+    const ev = el("div", {}, el("div", { className: "k", textContent: "Evidence" }));
+    r.evidence.forEach((e, i) => ev.append(el("div", { className: r.evidence_found[i] ? "ev-hit" : "ev-miss",
+      textContent: `${r.evidence_found[i] ? "✓" : "✗"} ${e}` })));
+    body.append(ev);
+  }
+  const ch = el("div", {}, el("div", { className: "k", textContent: `Retrieved chunks (${r.chunks.length})` }));
+  r.chunks.forEach((c, i) => ch.append(el("div", { className: "chunk" },
+    el("b", { textContent: `${i + 1}. ${c.doc_path}#${c.chunk_index}` }), ` · score ${c.score.toFixed(3)}`,
+    el("pre", { textContent: c.content }))));
+  body.append(ch);
+
+  const det = el("details", {}, el("summary", { textContent: r.question }), body);
+  const fv = r.faithfulness == null ? "?" : r.faithfulness ? "faithful" : "unfaithful";
+  return el("tr", { className: "q" },
+    el("td", { textContent: r.id }), el("td", { textContent: r.category }), el("td", {}, det),
+    el("td", { className: "num", textContent: fmt(r.recall) }), el("td", { className: "num", textContent: fmt(r.reciprocal_rank) }),
+    el("td", {}, verdictPill(r.correctness, r.correctness_verdict)),
+    el("td", {}, verdictPill(r.faithfulness, fv)));
+}
 </script>
 </body>
 </html>

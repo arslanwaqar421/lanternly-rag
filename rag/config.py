@@ -16,6 +16,8 @@ EVAL_FILE = ROOT / "data" / "eval" / "golden.jsonl"
 class Settings:
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
     llm_model: str = os.getenv("LLM_MODEL", "deepseek/deepseek-chat")
+    # Model that grades answers in the eval. Defaults to LLM_MODEL; a stronger judge is better.
+    judge_model: str = os.getenv("JUDGE_MODEL", "") or os.getenv("LLM_MODEL", "deepseek/deepseek-chat")
     embed_model: str = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
     database_url: str = os.getenv("DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag")
     chunk_size: int = int(os.getenv("CHUNK_SIZE", "500"))

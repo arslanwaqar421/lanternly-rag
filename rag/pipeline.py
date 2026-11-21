@@ -29,10 +29,11 @@ class Answer:
 
 
 class RAGPipeline:
-    def __init__(self, top_k: int = settings.top_k):
+    def __init__(self, top_k: int = settings.top_k, llm_model: str | None = None):
         self.conn = get_conn()
         self.embedder = get_embedder()
         self.top_k = top_k
+        self.llm_model = llm_model or settings.llm_model  # the eval tab can override per run
 
     def ask(self, question: str, history: list[dict] | None = None) -> Answer:
         history = history or []
@@ -48,4 +49,4 @@ class RAGPipeline:
         messages.append({"role": "user", "content": question})
 
         # 3. GENERATE
-        return Answer(text=chat(messages), chunks=chunks)
+        return Answer(text=chat(messages, model=self.llm_model), chunks=chunks)

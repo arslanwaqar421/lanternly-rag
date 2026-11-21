@@ -41,3 +41,7 @@ Re-run `ingest` after changing `CHUNK_SIZE`, `CHUNK_OVERLAP`, `EMBED_MODEL`, chu
 - `data/docs/`: 15 help-center articles with YAML front matter (`title`, `category`, `effective_date`, `superseded_date`, `region`, `status`). Front matter is currently embedded as plain text, not stored as metadata. The corpus contains deliberate traps (e.g. `refund-policy-2024.md` is superseded by `refund-policy-2026.md`; region-specific rules; similar error codes like ERR_4012/ERR_4013). Don't edit docs in ways that remove these traps.
 - `data/eval/golden.jsonl`: 31 questions, fields `id`, `category`, `question`, `expected_answer`, `evidence` (substrings that should appear in retrieved chunks — usable for recall@k/MRR), `answerable`. Categories: simple, exact_code, vocabulary, outdated_trap, multi_hop, unanswerable, follow_up, region, comparison, step_back, partial — each maps to a Stage 1 gap.
 - `results/` is gitignored (intended for eval output).
+
+## Git
+
+Commits are authored by the repo owner only. **Never add `Co-Authored-By: Claude` trailers, "Generated with Claude Code" lines, or any other AI attribution** to commit messages or PR descriptions. Commit in small, logical steps (one concern per commit). Never commit `.env` or secrets.

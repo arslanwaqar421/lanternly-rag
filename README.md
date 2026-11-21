@@ -31,6 +31,8 @@ uv run python -m scripts.ingest
 
 # 5. Use it
 uv run python -m scripts.search "What does ERR_4012 mean?"   # retrieval only, no LLM, free
+uv run python -m scripts.evaluate                            # score the golden set -> results/ (or use the Evaluate tab)
+                                                             # metrics explained: docs/eval-metrics.md
 uv run python -m scripts.chat --show-chunks                  # the chatbot (CLI)
 uv run fastapi dev                                           # web UI at http://127.0.0.1:8000, API docs at /docs
 ```

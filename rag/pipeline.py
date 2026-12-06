@@ -9,7 +9,7 @@ from rag.config import settings
 from rag.db import get_conn
 from rag.embeddings import get_embedder
 from rag.llm import chat
-from rag.retrieve import RetrievedChunk, retrieve
+from rag.retrieve import RETRIEVAL_MODES, RetrievedChunk, retrieve
 
 # Two system prompts, picked with PROMPT_STYLE in .env so the Stage 1 baseline
 # stays reproducible.
@@ -56,11 +56,15 @@ class Answer:
 
 class RAGPipeline:
     def __init__(self, top_k: int = settings.top_k, llm_model: str | None = None,
-                 prompt_style: str | None = None):
+                 prompt_style: str | None = None, retrieval_mode: str | None = None):
+        # Validate before opening the DB / loading the model, so a typo fails at startup.
         self.prompt_style = prompt_style or settings.prompt_style
         if self.prompt_style not in PROMPTS:
             raise ValueError(f"PROMPT_STYLE must be one of {sorted(PROMPTS)}, got {self.prompt_style!r}")
         self.system_prompt = PROMPTS[self.prompt_style]
+        self.retrieval_mode = (retrieval_mode or settings.retrieval_mode).strip().lower()
+        if self.retrieval_mode not in RETRIEVAL_MODES:
+            raise ValueError(f"RETRIEVAL_MODE must be one of {RETRIEVAL_MODES}, got {self.retrieval_mode!r}")
         self.conn = get_conn()
         self.embedder = get_embedder()
         self.top_k = top_k
@@ -71,7 +75,7 @@ class RAGPipeline:
 
         # 1. RETRIEVE. Naive: only the latest message is searched. Chat history
         #    is ignored, so a follow-up like "how do I fix it?" searches for... "it".
-        chunks = retrieve(self.conn, self.embedder, question, self.top_k)
+        chunks = retrieve(self.conn, self.embedder, question, self.top_k, mode=self.retrieval_mode)
 
         # 2. AUGMENT: paste the chunks into the system prompt.
         context = "\n\n---\n\n".join(c.content for c in chunks)

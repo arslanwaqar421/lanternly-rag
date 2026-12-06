@@ -143,6 +143,7 @@
       <label>chunk_overlap <input type="number" id="k-chunk_overlap" min="0"><span class="hint">needs re-index</span></label>
       <label class="wide">llm_model <input type="text" id="k-llm_model"><span class="hint">OpenRouter slug that answers</span></label>
       <label>prompt_style <select id="k-prompt_style"><option>naive</option><option>grounded</option></select><span class="hint">system prompt</span></label>
+      <label>retrieval_mode <select id="k-retrieval_mode"><option>vector</option><option>hybrid</option></select><span class="hint">no re-index needed</span></label>
       <label class="wide">judge_model <input type="text" id="k-judge_model"><span class="hint">OpenRouter slug that grades</span></label>
       <label class="wide">label <input type="text" id="k-label" placeholder="e.g. k=8"><span class="hint">to tell runs apart</span></label>
     </div>
@@ -171,6 +172,9 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+// Hybrid (RRF) scores are tiny (max 2/61 ~ 0.033) and neighbours differ in the 4th-5th
+// decimal, so show those with 5 decimals; cosine similarities read fine with 3.
+const fmtScore = (s) => s.toFixed(Math.abs(s) < 0.1 ? 5 : 3);
 const thread = $("thread"), input = $("input"), send = $("send");
 // The server is stateless: we keep the conversation here and send it with each question.
 let history = [];
@@ -199,7 +203,7 @@ function renderSources(el, chunks) {
     head.textContent = `${i + 1}. ${c.doc_path}#${c.chunk_index}`;
     const pre = document.createElement("pre");
     pre.textContent = c.content;
-    div.append(head, ` · score ${c.score.toFixed(3)}`, pre);
+    div.append(head, ` · score ${fmtScore(c.score)}`, pre);
     d.append(div);
   });
   el.append(d);
@@ -262,7 +266,7 @@ function refreshHealth() {
   fetch("/api/health")
     .then(async (r) => {
       const d = await r.json();
-      $("status").textContent = r.ok ? `${d.chunks} chunks · ${d.llm_model} · ${d.prompt_style} prompt · k=${d.top_k}` : d.detail;
+      $("status").textContent = r.ok ? `${d.chunks} chunks · ${d.llm_model} · ${d.prompt_style} prompt · ${d.retrieval_mode} · k=${d.top_k}` : d.detail;
     })
     .catch(() => ($("status").textContent = "API unreachable"));
 }
@@ -280,7 +284,7 @@ document.querySelectorAll(".tabs button").forEach((b) =>
 );
 
 // ---------------- Evaluate ----------------
-const KNOBS = ["top_k", "chunk_size", "chunk_overlap", "llm_model", "prompt_style", "judge_model", "label"];
+const KNOBS = ["top_k", "chunk_size", "chunk_overlap", "llm_model", "prompt_style", "retrieval_mode", "judge_model", "label"];
 const METRICS = [
   ["recall_at_k", "Recall@k", "share of evidence snippets found in the top-k chunks"],
   ["hit_at_k", "Hit@k", "at least one evidence snippet retrieved"],
@@ -401,7 +405,7 @@ function renderRuns() {
   const thead = el("tr", {},
     el("th", { textContent: "◉" }), el("th", { textContent: "When" }), el("th", { textContent: "Label" }),
     el("th", { className: "num", textContent: "k" }), el("th", { className: "num", textContent: "chunk" }),
-    el("th", { textContent: "LLM" }), el("th", { textContent: "Prompt" }), el("th", { className: "num", textContent: "n" }),
+    el("th", { textContent: "LLM" }), el("th", { textContent: "Prompt" }), el("th", { textContent: "Retrieval" }), el("th", { className: "num", textContent: "n" }),
     ...METRICS.map(([, l]) => el("th", { className: "num", textContent: l })), el("th"));
   const tbody = el("tbody");
   runs.forEach((r) => {
@@ -417,7 +421,7 @@ function renderRuns() {
     const load = el("button", { type: "button", textContent: "Use knobs", title: "Copy this run's settings into the form" });
     load.addEventListener("click", (e) => {
       e.stopPropagation();
-      setKnobs({ prompt_style: "naive", ...c });
+      setKnobs({ prompt_style: "naive", retrieval_mode: "vector", ...c });  // runs from before these knobs were naive/vector
       document.querySelectorAll("#cats input").forEach((cb) => (cb.checked = !c.categories || c.categories.includes(cb.value)));
     });
     const tr = el("tr", { className: "clickable" + (r.id === selectedId ? " selected" : "") },
@@ -428,6 +432,7 @@ function renderRuns() {
       el("td", { className: "num", textContent: `${c.chunk_size}/${c.chunk_overlap}` }),
       el("td", { textContent: c.llm_model }),
       el("td", { textContent: c.prompt_style || "naive" }),
+      el("td", { textContent: c.retrieval_mode || "vector" }),
       el("td", { className: "num", textContent: r.summary.n }),
       ...METRICS.map(([m]) => el("td", { className: "num" }, fmt(r.summary[m]),
         base && base.id !== r.id ? deltaSpan(r.summary[m], base.summary[m]) : null)),
@@ -458,7 +463,7 @@ async function showRun(id) {
   box.append(el("h2", {}, `Run ${new Date(rep.started_at).toLocaleString()} `,
     el("small", { textContent: c.label ? `· ${c.label}` : "" })));
   box.append(el("div", { className: "cfg", textContent:
-    `LLM ${c.llm_model} · prompt ${c.prompt_style || "naive"} · judge ${c.judge_model} · embed ${c.embed_model} · k=${c.top_k} · ` +
+    `LLM ${c.llm_model} · prompt ${c.prompt_style || "naive"} · retrieval ${c.retrieval_mode || "vector"} · judge ${c.judge_model} · embed ${c.embed_model} · k=${c.top_k} · ` +
     `chunks ${c.chunk_size}/${c.chunk_overlap}${c.reindexed ? " (re-indexed)" : ""} · ${c.n_chunks} chunks · ` +
     `${s.n} questions (${s.n_answerable} answerable) · ${rep.duration_s}s` + (s.errors ? ` · ${s.errors} errors` : "") +
     (base ? ` · deltas vs ${base.config.label || new Date(base.started_at).toLocaleString()}` : "") }));
@@ -528,7 +533,7 @@ function questionRow(r) {
   }
   const ch = el("div", {}, el("div", { className: "k", textContent: `Retrieved chunks (${r.chunks.length})` }));
   r.chunks.forEach((c, i) => ch.append(el("div", { className: "chunk" },
-    el("b", { textContent: `${i + 1}. ${c.doc_path}#${c.chunk_index}` }), ` · score ${c.score.toFixed(3)}`,
+    el("b", { textContent: `${i + 1}. ${c.doc_path}#${c.chunk_index}` }), ` · score ${fmtScore(c.score)}`,
     el("pre", { textContent: c.content }))));
   body.append(ch);
 

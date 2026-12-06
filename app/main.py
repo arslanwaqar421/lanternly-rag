@@ -106,6 +106,7 @@ def health() -> dict:
 class EvalRunRequest(BaseModel):
     top_k: int = Field(settings.top_k, ge=1, le=50)
     llm_model: str = settings.llm_model
+    prompt_style: Literal["naive", "grounded"] = settings.prompt_style
     judge_model: str = settings.judge_model
     chunk_size: int = Field(settings.chunk_size, ge=50, le=8000)
     chunk_overlap: int = Field(settings.chunk_overlap, ge=0)

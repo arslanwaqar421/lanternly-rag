@@ -528,6 +528,7 @@ function questionRow(r) {
   const body = el("div", { className: "body" });
   const block = (k, t) => body.append(el("div", {}, el("div", { className: "k", textContent: k }), el("div", { className: "t", textContent: t })));
   if (r.history?.length) block("History", r.history.map((m) => `${m.role}: ${m.content}`).join("\n"));
+  if (r.search_query && r.search_query !== r.question) block("Searched", r.search_query);
   if (r.error) block("Error", r.error);
   block("Expected", r.expected_answer);
   block("Bot answer", r.answer);

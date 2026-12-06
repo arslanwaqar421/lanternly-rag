@@ -25,7 +25,7 @@ REWRITE_PROMPT = """Rewrite the user's latest message into a standalone search q
 Use the conversation so far to resolve pronouns and references ("it", "that", "those", "the cheaper one")
 into the specific product names, plans, error codes or topics they refer to. Keep the user's intent;
 do not answer the question and do not add facts that aren't in the conversation. If the message is
-already standalone, return it unchanged.
+already standalone, return it unchanged. Copy error codes, plan names, numbers and dates exactly as written.
 
 Conversation so far:
 {history}

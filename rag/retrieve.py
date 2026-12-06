@@ -82,7 +82,9 @@ _VECTOR_SQL = """
 # Both rankings cover the whole table (no LIMIT): both sides already scan every chunk
 # (no indexes), so a cut-off would save nothing and would silently drop chunks from
 # fusion once the corpus outgrows it. The keyword list is short anyway, after the
-# KEYWORD_MIN_RATIO filter.
+# KEYWORD_MIN_RATIO filter. Ranks use rank(), not row_number(): chunks with equal keyword
+# scores (or equal distances) share a rank, so neither gets an arbitrary edge from its
+# id; the final ORDER BY still breaks remaining ties on id, so results are deterministic.
 _HYBRID_SQL = """
 WITH docs AS (
     SELECT id, tsvector_to_array(to_tsvector('english', content)) AS lexemes
@@ -98,7 +100,7 @@ idf AS (   -- BM25 idf: ln(1 + (N - df + 0.5) / (df + 0.5)), over terms that occ
     GROUP BY t.term
 ),
 keyword AS (   -- only strong keyword hits (see KEYWORD_MIN_RATIO), ranked by summed IDF
-    SELECT id, row_number() OVER (ORDER BY score DESC, id) AS rank
+    SELECT id, rank() OVER (ORDER BY score DESC) AS rank
     FROM (
         SELECT d.id, sum(i.weight) AS score, max(sum(i.weight)) OVER () AS top_score
         FROM docs d JOIN idf i ON i.term = ANY(d.lexemes)
@@ -107,7 +109,7 @@ keyword AS (   -- only strong keyword hits (see KEYWORD_MIN_RATIO), ranked by su
     WHERE score >= %(kw_min_ratio)s * top_score
 ),
 vector AS (
-    SELECT id, row_number() OVER (ORDER BY embedding <=> %(q_vec)s, id) AS rank
+    SELECT id, rank() OVER (ORDER BY embedding <=> %(q_vec)s) AS rank
     FROM chunks
 ),
 fused AS (  -- Reciprocal Rank Fusion: a chunk missing from one list just gets 0 from it

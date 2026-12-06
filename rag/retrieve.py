@@ -27,8 +27,17 @@ import psycopg
 from rag.config import settings
 from rag.embeddings import Embedder
 
+RETRIEVAL_MODES = ("vector", "hybrid")
 RRF_K = 60        # the usual constant from the RRF paper; damps the gap between ranks 1, 2, 3...
-CANDIDATES = 50   # how deep each ranking goes before fusing (here that's the whole corpus)
+# A chunk enters the keyword ranking only if its keyword score is at least this fraction
+# of the best chunk's. Why: RRF only sees RANKS, not scores. For "ERR_4031" the defining
+# chunk scores 5.28 ('err' + the rare '4031') and seven chunks score 1.77 for 'err' alone,
+# yet those seven still get keyword ranks 2-8, and that rank credit pushes vector-strong
+# chunks that merely mention *some* error code above the one that answers. 0.5 is a
+# principled cut, not a tuned one: a chunk has to carry at least half the query's matched
+# keyword evidence to count as a keyword hit. It's relative, so it adapts per query; when
+# every match is equally weak (one common word) they all tie and stay in.
+KEYWORD_MIN_RATIO = 0.5
 
 
 @dataclass
@@ -69,6 +78,11 @@ _VECTOR_SQL = """
 # the same stemming and stopword removal ("How do I" disappears, "inviting" -> 'invit').
 # Lexemes are compared as arrays (tsvector_to_array) because that lets us see WHICH
 # query terms matched, which a single `@@` can't tell us.
+#
+# Both rankings cover the whole table (no LIMIT): both sides already scan every chunk
+# (no indexes), so a cut-off would save nothing and would silently drop chunks from
+# fusion once the corpus outgrows it. The keyword list is short anyway, after the
+# KEYWORD_MIN_RATIO filter.
 _HYBRID_SQL = """
 WITH docs AS (
     SELECT id, tsvector_to_array(to_tsvector('english', content)) AS lexemes
@@ -83,18 +97,18 @@ idf AS (   -- BM25 idf: ln(1 + (N - df + 0.5) / (df + 0.5)), over terms that occ
     FROM terms t JOIN docs d ON t.term = ANY(d.lexemes)
     GROUP BY t.term
 ),
-keyword AS (
-    SELECT d.id, row_number() OVER (ORDER BY sum(i.weight) DESC, d.id) AS rank
-    FROM docs d JOIN idf i ON i.term = ANY(d.lexemes)
-    GROUP BY d.id
-    ORDER BY rank
-    LIMIT %(candidates)s
+keyword AS (   -- only strong keyword hits (see KEYWORD_MIN_RATIO), ranked by summed IDF
+    SELECT id, row_number() OVER (ORDER BY score DESC, id) AS rank
+    FROM (
+        SELECT d.id, sum(i.weight) AS score, max(sum(i.weight)) OVER () AS top_score
+        FROM docs d JOIN idf i ON i.term = ANY(d.lexemes)
+        GROUP BY d.id
+    ) scored
+    WHERE score >= %(kw_min_ratio)s * top_score
 ),
 vector AS (
     SELECT id, row_number() OVER (ORDER BY embedding <=> %(q_vec)s, id) AS rank
     FROM chunks
-    ORDER BY rank
-    LIMIT %(candidates)s
 ),
 fused AS (  -- Reciprocal Rank Fusion: a chunk missing from one list just gets 0 from it
     SELECT coalesce(v.id, kw.id) AS id,
@@ -117,7 +131,7 @@ def retrieve(conn: psycopg.Connection, embedder: Embedder, query: str, k: int,
         rows = conn.execute(_VECTOR_SQL, {"q_vec": q_vec, "k": k}).fetchall()
     elif mode == "hybrid":
         rows = conn.execute(_HYBRID_SQL, {"query": query, "q_vec": q_vec, "k": k,
-                                          "candidates": CANDIDATES, "rrf_k": RRF_K}).fetchall()
+                                          "kw_min_ratio": KEYWORD_MIN_RATIO, "rrf_k": RRF_K}).fetchall()
     else:
         raise ValueError(f"RETRIEVAL_MODE must be 'vector' or 'hybrid', got {mode!r}")
     return [RetrievedChunk(*row) for row in rows]

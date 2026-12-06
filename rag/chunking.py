@@ -81,6 +81,8 @@ def markdown_chunks(text: str, size: int) -> list[str]:
         room = max(size - len(prefix) - 2, _MIN_ROOM)
         units = [u for is_table, blk in blocks for u in _split_block(blk, is_table, room)]
         chunks += [f"{prefix}\n\n{piece}" if prefix else piece for piece in _pack(units, "\n\n", room)]
+    if not chunks and front_matter:
+        return [front_matter]  # a doc with no body text: keep its front matter, don't drop it
     return chunks
 
 

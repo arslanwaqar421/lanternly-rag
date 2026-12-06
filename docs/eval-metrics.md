@@ -66,9 +66,11 @@ The judge compares the bot's answer with `expected_answer`. For q01, "Business p
 - "I don't have that information" → **correct** (1)
 - "The CEO is Jane Smith" (made up) → **incorrect** (0)
 
-### Faithfulness: "Did it *stick to the chunks it was given*?"
+### Faithfulness: "Did it *stick to what it was given*?"
 
-The judge sees only the retrieved chunks and the answer, never the expected answer. It checks whether every fact in the answer comes from those chunks (saying "I don't know" counts as faithful).
+The judge sees what the bot saw: the retrieved chunks, the earlier turns of the conversation (for `follow_up` questions), and the answer. It never sees the expected answer. It checks whether every fact in the answer comes from those chunks **or was already stated earlier in the conversation** (saying "I don't know" counts as faithful).
+
+Why history counts: in q29 the user first asks which plans include SSO and is told "Business and Enterprise", then asks "How much does the cheaper of those cost?". The answer repeats "Business includes SSO" from that earlier turn, which the retrieved pricing chunks don't mention. That's not a hallucination, since the bot was told it in the conversation. An earlier version of the judge saw only the chunks and marked such answers unfaithful, which was a measurement error. A fact found in neither the chunks nor the history (e.g. q30's "check your device's clock" advice) still counts as unfaithful. Single-turn questions have no history, so for them nothing changes.
 
 How it differs from correctness:
 

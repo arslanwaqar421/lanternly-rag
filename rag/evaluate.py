@@ -11,7 +11,12 @@ describe what users actually get. Per question we record:
   Generation (LLM-as-judge, temperature 0):
     correctness   answer vs `expected_answer`: correct=1, partial=0.5, incorrect=0.
                   For unanswerable questions, "correct" means the bot declined to answer.
-    faithfulness  are the answer's claims supported by the retrieved chunks? 1 or 0.
+    faithfulness  are the answer's claims supported by what the bot was shown: the
+                  retrieved chunks plus the earlier turns of the conversation? 1 or 0.
+                  History counts as grounding because the bot legitimately sees it: a
+                  follow-up answer that restates "SSO is in Business and Enterprise" from
+                  an earlier turn isn't hallucinating. The judge only sees the same inputs
+                  as the bot, never the expected answer.
 
 What it deliberately doesn't do: no retries, no parallelism, no statistical
 significance. 31 questions is small; treat differences of a point or two as noise.
@@ -49,18 +54,32 @@ Rules:
 
 Reply with JSON only: {{"verdict": "correct" | "partial" | "incorrect", "reason": "<one sentence>"}}"""
 
-JUDGE_FAITHFULNESS = """You check whether a chatbot answer is grounded in the context it was given.
+JUDGE_FAITHFULNESS = """You check whether a chatbot answer is grounded in what it was given.
 
-Context:
+{history_block}Retrieved context:
 {context}
 
 Chatbot answer: {answer}
 
-"faithful" means every factual claim in the answer is supported by the context (saying
-"I don't know" is faithful). "unfaithful" means it states at least one fact that is not in,
-or contradicts, the context.
+"faithful" means every factual claim in the answer is supported by the retrieved context
+or by facts already stated in the prior conversation, if any (saying "I don't know" is faithful).
+"unfaithful" means it states at least one fact that is in neither, or that contradicts them.
 
 Reply with JSON only: {{"verdict": "faithful" | "unfaithful", "reason": "<one sentence>"}}"""
+
+
+def format_history(history: list[dict]) -> str:
+    """Render earlier turns as a labelled transcript for a judge prompt. Empty history
+    renders as "" so single-turn questions get no confusing empty section."""
+    if not history:
+        return ""
+    lines = [f"{m['role'].capitalize()}: {m['content']}" for m in history]
+    return "Prior conversation (earlier turns, before the latest question):\n" + "\n".join(lines) + "\n\n"
+
+
+def faithfulness_prompt(context: str, answer: str, history: list[dict]) -> str:
+    return JUDGE_FAITHFULNESS.format(
+        history_block=format_history(history), context=context, answer=answer)
 
 
 @dataclass
@@ -142,7 +161,7 @@ def evaluate_one(pipeline: RAGPipeline, item: dict, judge_model: str) -> Questio
     c_verdict = str(c.get("verdict", "unparsed")).lower()
 
     context = "\n\n---\n\n".join(ch.content for ch in answer.chunks)
-    f = _judge(JUDGE_FAITHFULNESS.format(context=context, answer=answer.text), judge_model)
+    f = _judge(faithfulness_prompt(context, answer.text, history), judge_model)
     f_verdict = str(f.get("verdict", "")).lower()
 
     return QuestionResult(

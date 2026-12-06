@@ -70,7 +70,11 @@ The judge compares the bot's answer with `expected_answer`. For `follow_up` ques
 
 The judge sees what the bot saw: the retrieved chunks, the earlier turns of the conversation (for `follow_up` questions), and the answer. It never sees the expected answer. It checks whether every fact in the answer comes from those chunks **or was already stated earlier in the conversation** (saying "I don't know" counts as faithful).
 
-Why history counts: in q29 the user first asks which plans include SSO and is told "Business and Enterprise", then asks "How much does the cheaper of those cost?". The answer repeats "Business includes SSO" from that earlier turn, which the retrieved pricing chunks don't mention. That's not a hallucination, since the bot was told it in the conversation. An earlier version of the judge saw only the chunks and marked such answers unfaithful, which was a measurement error. A fact found in neither the chunks nor the history (e.g. q30's "check your device's clock" advice) still counts as unfaithful. Single-turn questions have no history, so for them nothing changes.
+Why history counts: in q29 the user first asks which plans include SSO and is told "Business and Enterprise", then asks "How much does the cheaper of those cost?". The answer repeats "Business includes SSO" from that earlier turn, which the retrieved pricing chunks don't mention. That's not a hallucination, since the bot was told it in the conversation. An earlier version of the judge saw only the chunks and marked such answers unfaithful, which was a measurement error. A fact found in neither the chunks nor the history should still be flagged unfaithful: for example, if q30's answer added generic advice like "check your device's clock" that appears in neither the retrieved chunks nor the earlier turns, the judge should mark it unfaithful, because the bot couldn't have learned it from anything it was shown.
+
+Single-turn questions have no history, so they get exactly the same faithfulness and correctness prompts as before this change, and their verdicts stay comparable with older baselines. Follow-up questions use a history-aware prompt.
+
+**Tradeoff: history is trusted as-is.** The earlier turns themselves are not checked for grounding. If an earlier assistant turn contained an unsupported claim and the follow-up answer repeats it, the judge counts that as faithful. The golden set's histories are hand-written, so in practice this leniency is small, but keep it in mind when reading `follow_up` faithfulness scores.
 
 How it differs from correctness:
 

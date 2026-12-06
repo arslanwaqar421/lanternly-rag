@@ -22,6 +22,9 @@ describe what users actually get. Per question we record:
 
 What it deliberately doesn't do: no retries, no parallelism, no statistical
 significance. 31 questions is small; treat differences of a point or two as noise.
+It also trusts the history as-is: earlier user and assistant turns are not themselves
+checked for grounding, so a follow-up that repeats an earlier ungrounded claim still
+counts as faithful. The golden histories are hand-written, so this is a small leniency.
 """
 import json
 import re

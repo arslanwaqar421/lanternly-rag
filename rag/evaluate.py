@@ -288,12 +288,15 @@ def run_eval(params: EvalParams,
     return EvalReport(
         started_at=started.isoformat(timespec="seconds"),
         duration_s=round(time.perf_counter() - t0, 1),
-        # chunk_strategy/size/overlap are only known for sure when this run re-indexed; otherwise
-        # they're whatever the last ingest used, which we assume matches .env.
+        # chunk_strategy, chunk_size and chunk_overlap describe the chunks table only when this
+        # run re-indexed (reindexed=True). Otherwise they are copied from .env/the request and
+        # we ASSUME the last ingest used the same values; nothing in the DB records them, so a
+        # table built with another strategy is mislabelled. Re-index when in doubt; n_chunks
+        # (92 markdown vs 49 fixed at size 500) is a quick sanity check.
         config={"label": params.label, "llm_model": params.llm_model,
                 "judge_model": params.judge_model, "embed_model": settings.embed_model,
-                "chunk_strategy": params.chunk_strategy,
-                "chunk_size": params.chunk_size, "chunk_overlap": params.chunk_overlap,
+                "chunk_strategy": params.chunk_strategy, "chunk_size": params.chunk_size,
+                "chunk_overlap": params.chunk_overlap,
                 "reindexed": params.reindex, "n_chunks": n_chunks, "top_k": params.top_k,
                 "prompt_style": pipeline.prompt_style, "retrieval_mode": pipeline.retrieval_mode,
                 "query_rewrite": params.query_rewrite, "categories": params.categories},

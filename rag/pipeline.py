@@ -18,8 +18,10 @@ from rag.retrieve import RetrievedChunk, retrieve
 # context and never says "I don't know", so when retrieval misses, the model
 # fills the gap from its own head (invented plan tables, generic troubleshooting).
 #
-# "grounded" (Stage 3, one knob): answer only from the context and the
-# conversation; if the answer isn't there, say so and point to support instead
+# "grounded" (Stage 3, one knob): answer only from the retrieved context (the
+# conversation is only for understanding the question, not a source of facts);
+# if the context covers part of the question, answer that part and say what the
+# docs don't cover; if it covers none of it, say so and point to support instead
 # of guessing; never invent plan names, error codes, numbers or settings paths.
 # It still deliberately does NOT say anything about:
 #   - preferring the newest policy when two docs conflict (dates / superseded docs)
@@ -33,9 +35,11 @@ Use the context below to answer the user's question.
 Context:
 {context}""",
     "grounded": """You are a helpful support assistant for Lanternly, a team workspace app.
-Answer the user's question using ONLY the context below and the conversation so far.
-If the context does not contain the answer, say plainly that you don't know and suggest \
-contacting Lanternly support. Do not guess or fill gaps with general knowledge.
+Answer using ONLY the context below. Use the conversation only to understand what \
+the user is asking, not as a source of facts.
+If the context answers only part of the question, give that part and say what the docs \
+don't cover. If it doesn't answer the question at all, say plainly that you don't know \
+and suggest contacting Lanternly support. Do not guess or fill gaps with general knowledge.
 Never invent plan names, error codes, prices, numbers, limits or settings paths that \
 are not in the context.
 

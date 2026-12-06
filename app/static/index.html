@@ -172,6 +172,9 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+// Hybrid (RRF) scores are tiny (max 2/61 ~ 0.033) and neighbours differ in the 4th-5th
+// decimal, so show those with 5 decimals; cosine similarities read fine with 3.
+const fmtScore = (s) => s.toFixed(Math.abs(s) < 0.1 ? 5 : 3);
 const thread = $("thread"), input = $("input"), send = $("send");
 // The server is stateless: we keep the conversation here and send it with each question.
 let history = [];
@@ -200,7 +203,7 @@ function renderSources(el, chunks) {
     head.textContent = `${i + 1}. ${c.doc_path}#${c.chunk_index}`;
     const pre = document.createElement("pre");
     pre.textContent = c.content;
-    div.append(head, ` · score ${c.score.toFixed(3)}`, pre);
+    div.append(head, ` · score ${fmtScore(c.score)}`, pre);
     d.append(div);
   });
   el.append(d);
@@ -530,7 +533,7 @@ function questionRow(r) {
   }
   const ch = el("div", {}, el("div", { className: "k", textContent: `Retrieved chunks (${r.chunks.length})` }));
   r.chunks.forEach((c, i) => ch.append(el("div", { className: "chunk" },
-    el("b", { textContent: `${i + 1}. ${c.doc_path}#${c.chunk_index}` }), ` · score ${c.score.toFixed(3)}`,
+    el("b", { textContent: `${i + 1}. ${c.doc_path}#${c.chunk_index}` }), ` · score ${fmtScore(c.score)}`,
     el("pre", { textContent: c.content }))));
   body.append(ch);
 

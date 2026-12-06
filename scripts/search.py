@@ -21,7 +21,9 @@ def main() -> None:
 
     for rank, c in enumerate(retrieve(get_conn(), get_embedder(), args.query, args.k, mode=args.mode), start=1):
         preview = " ".join(c.content.split())[:220]
-        print(f"\n#{rank}  score={c.score:.3f}  {c.doc_path} [chunk {c.chunk_index}]")
+        # Hybrid (RRF) scores are tiny (max ~0.033) and differ in the 4th-5th decimal.
+        score = f"{c.score:.5f}" if abs(c.score) < 0.1 else f"{c.score:.3f}"
+        print(f"\n#{rank}  score={score}  {c.doc_path} [chunk {c.chunk_index}]")
         print(f"    {preview}...")
 
 

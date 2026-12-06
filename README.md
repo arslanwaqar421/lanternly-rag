@@ -7,8 +7,8 @@ start with the most naive RAG possible, measure it, then fix the gaps one at a t
 |---|---|---|
 | 0 | Corpus (15 help-center docs) + golden eval set (31 questions) | ✅ done |
 | 1 | Naive RAG: fixed-size chunks → embeddings → top-k → LLM, plus a chat CLI | ✅ done |
-| 2 | Evaluation harness: recall@k, MRR, LLM-judged correctness & faithfulness → baseline report | next |
-| 3+ | Fix gaps one by one (chunking, hybrid search, re-ranking, query rewriting, prompting), re-measuring each time | |
+| 2 | Evaluation harness: recall@k, MRR, LLM-judged correctness & faithfulness → baseline report | ✅ done |
+| 3+ | Fix gaps one by one (chunking, hybrid search, re-ranking, query rewriting, prompting), re-measuring each time | in progress |
 | app | FastAPI app + minimal in-app chat UI (`app/`) | ✅ done |
 
 ## Setup
@@ -68,16 +68,17 @@ ask:     question ──► embed ──► ORDER BY embedding <=> q LIMIT 4 ─
 ## The gaps we left in on purpose
 
 Every one of these maps to a category in `golden.jsonl`, so the Stage 2 report will show its cost.
+Each Stage 3 fix sits behind a `.env` knob, so setting the knob back reproduces the Stage 1 baseline.
 
-| Gap in Stage 1 | Where it lives | Eval category that should expose it |
-|---|---|---|
-| Chunks cut mid-word / mid-table, ignore headings | `chunking.py` | comparison, multi_hop |
-| Pure vector search: weak on exact tokens like `ERR_4013` | `retrieve.py` | exact_code |
-| Old 2024 refund policy sits next to the 2026 one, no metadata to tell them apart | `ingest.py` | outdated_trap, region |
-| Only the latest message is searched; chat history is ignored | `pipeline.py` | follow_up |
-| Prompt never says "only use the context" or "say you don't know" | `pipeline.py` | unanswerable, partial |
-| Fixed k=4, no re-ranking, no similarity threshold | `pipeline.py` | multi_hop, step_back |
-| bge query instruction prefix skipped | `embeddings.py` | everything, slightly |
+| Gap in Stage 1 | Where it lives | Eval category that should expose it | Fixed by |
+|---|---|---|---|
+| Chunks cut mid-word / mid-table, ignore headings | `chunking.py` | comparison, multi_hop | |
+| Pure vector search: weak on exact tokens like `ERR_4013` | `retrieve.py` | exact_code | |
+| Old 2024 refund policy sits next to the 2026 one, no metadata to tell them apart | `ingest.py` | outdated_trap, region | |
+| Only the latest message is searched; chat history is ignored | `pipeline.py` | follow_up | |
+| Prompt never says "only use the context" or "say you don't know" | `pipeline.py` | unanswerable, partial | |
+| Fixed k=4, no re-ranking, no similarity threshold | `pipeline.py` | multi_hop, step_back | |
+| bge query instruction prefix skipped | `embeddings.py` | everything, slightly | |
 
 ## Before Stage 2: get a feel for the failures
 

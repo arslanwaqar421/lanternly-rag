@@ -11,10 +11,20 @@ describe what users actually get. Per question we record:
   Generation (LLM-as-judge, temperature 0):
     correctness   answer vs `expected_answer`: correct=1, partial=0.5, incorrect=0.
                   For unanswerable questions, "correct" means the bot declined to answer.
-    faithfulness  are the answer's claims supported by the retrieved chunks? 1 or 0.
+                  The judge also sees prior turns, so a follow-up like "How do I fix it?"
+                  is graded knowing what "it" refers to.
+    faithfulness  are the answer's claims supported by what the bot was shown: the
+                  retrieved chunks plus the earlier turns of the conversation? 1 or 0.
+                  History counts as grounding because the bot legitimately sees it: a
+                  follow-up answer that restates "SSO is in Business and Enterprise" from
+                  an earlier turn isn't hallucinating. The judge only sees the same inputs
+                  as the bot, never the expected answer.
 
 What it deliberately doesn't do: no retries, no parallelism, no statistical
 significance. 31 questions is small; treat differences of a point or two as noise.
+It also trusts the history as-is: earlier user and assistant turns are not themselves
+checked for grounding, so a follow-up that repeats an earlier ungrounded claim still
+counts as faithful. The golden histories are hand-written, so this is a small leniency.
 """
 import json
 import re
@@ -35,7 +45,7 @@ CORRECTNESS_SCORES = {"correct": 1.0, "partial": 0.5, "incorrect": 0.0}
 
 JUDGE_CORRECTNESS = """You grade a support chatbot's answer against a reference answer.
 
-Question: {question}
+{history_block}Question: {question}
 Reference answer: {expected}
 Is the question answerable from the docs? {answerable}
 Chatbot answer: {answer}
@@ -49,6 +59,8 @@ Rules:
 
 Reply with JSON only: {{"verdict": "correct" | "partial" | "incorrect", "reason": "<one sentence>"}}"""
 
+# Single-turn prompt: kept identical to the pre-history version so single-turn verdicts
+# stay comparable with older baselines.
 JUDGE_FAITHFULNESS = """You check whether a chatbot answer is grounded in the context it was given.
 
 Context:
@@ -61,6 +73,43 @@ Chatbot answer: {answer}
 or contradicts, the context.
 
 Reply with JSON only: {{"verdict": "faithful" | "unfaithful", "reason": "<one sentence>"}}"""
+
+# Follow-up prompt: the earlier turns count as grounding too, since the bot saw them.
+JUDGE_FAITHFULNESS_WITH_HISTORY = """You check whether a chatbot answer is grounded in what it was given.
+
+{history_block}Retrieved context:
+{context}
+
+Chatbot answer: {answer}
+
+"faithful" means every factual claim in the answer is supported by the retrieved context
+or by facts already stated in the prior conversation (saying "I don't know" is faithful).
+"unfaithful" means it states at least one fact that is in neither, or that contradicts them.
+
+Reply with JSON only: {{"verdict": "faithful" | "unfaithful", "reason": "<one sentence>"}}"""
+
+
+def format_history(history: list[dict]) -> str:
+    """Render earlier turns as a labelled transcript for a judge prompt. Empty history
+    renders as "" so single-turn prompts are unchanged."""
+    if not history:
+        return ""
+    lines = [f"{m['role'].capitalize()}: {m['content']}" for m in history]
+    return "Prior conversation:\n" + "\n".join(lines) + "\n\n"
+
+
+def correctness_prompt(item: dict, answer: str, history: list[dict]) -> str:
+    return JUDGE_CORRECTNESS.format(
+        history_block=format_history(history), question=item["question"],
+        expected=item["expected_answer"], answerable="yes" if item["answerable"] else "no",
+        answer=answer)
+
+
+def faithfulness_prompt(context: str, answer: str, history: list[dict]) -> str:
+    if not history:
+        return JUDGE_FAITHFULNESS.format(context=context, answer=answer)
+    return JUDGE_FAITHFULNESS_WITH_HISTORY.format(
+        history_block=format_history(history), context=context, answer=answer)
 
 
 @dataclass
@@ -136,13 +185,11 @@ def evaluate_one(pipeline: RAGPipeline, item: dict, judge_model: str) -> Questio
     answer = pipeline.ask(item["question"], history)
     found, recall, hit, rr = retrieval_metrics(item["evidence"], answer.chunks)
 
-    c = _judge(JUDGE_CORRECTNESS.format(
-        question=item["question"], expected=item["expected_answer"],
-        answerable="yes" if item["answerable"] else "no", answer=answer.text), judge_model)
+    c = _judge(correctness_prompt(item, answer.text, history), judge_model)
     c_verdict = str(c.get("verdict", "unparsed")).lower()
 
     context = "\n\n---\n\n".join(ch.content for ch in answer.chunks)
-    f = _judge(JUDGE_FAITHFULNESS.format(context=context, answer=answer.text), judge_model)
+    f = _judge(faithfulness_prompt(context, answer.text, history), judge_model)
     f_verdict = str(f.get("verdict", "")).lower()
 
     return QuestionResult(

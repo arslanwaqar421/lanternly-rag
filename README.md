@@ -72,7 +72,7 @@ Each Stage 3 fix sits behind a `.env` knob, so setting the knob back reproduces 
 
 | Gap in Stage 1 | Where it lives | Eval category that should expose it | Fixed by |
 |---|---|---|---|
-| Chunks cut mid-word / mid-table, ignore headings | `chunking.py` | comparison, multi_hop | |
+| Chunks cut mid-word / mid-table, ignore headings | `chunking.py` | comparison, multi_hop | `CHUNK_STRATEGY=markdown` (re-ingest; compare at k=8, see `chunking.py`) |
 | Pure vector search: weak on exact tokens like `ERR_4013` | `retrieve.py` | exact_code | `RETRIEVAL_MODE=hybrid` |
 | Old 2024 refund policy sits next to the 2026 one, no metadata to tell them apart | `ingest.py` | outdated_trap, region | |
 | Only the latest message is searched; chat history is ignored | `pipeline.py` | follow_up | `QUERY_REWRITE=true` |

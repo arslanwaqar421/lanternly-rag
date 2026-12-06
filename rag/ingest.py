@@ -1,16 +1,17 @@
 """Load docs -> chunk -> embed -> store. Shared by `scripts.ingest` and the eval tab's re-index."""
-from rag.chunking import fixed_size_chunks
+from rag.chunking import chunk_text
 from rag.config import DOCS_DIR
 from rag.db import reset_schema
 from rag.embeddings import Embedder
 
 
-def ingest(conn, embedder: Embedder, chunk_size: int, chunk_overlap: int) -> tuple[int, int]:
+def ingest(conn, embedder: Embedder, chunk_size: int, chunk_overlap: int,
+           chunk_strategy: str) -> tuple[int, int]:
     """Drop and rebuild the chunks table. Returns (n_chunks, n_docs)."""
     rows = []
     for path in sorted(DOCS_DIR.glob("*.md")):
         text = path.read_text(encoding="utf-8")
-        for i, chunk in enumerate(fixed_size_chunks(text, chunk_size, chunk_overlap)):
+        for i, chunk in enumerate(chunk_text(text, chunk_strategy, chunk_size, chunk_overlap)):
             rows.append((path.name, i, chunk))
 
     vectors = embedder.embed([content for _, _, content in rows])

@@ -74,6 +74,7 @@
     font: inherit; font-size: 13px; color: var(--text); background: var(--bg);
     border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
   }
+  .knobs input:disabled { opacity: .5; }
   .hint { font-size: 11px; color: var(--muted); }
   .warn { color: var(--accent); }
   .cats { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
@@ -139,8 +140,9 @@
     <h2>Tune &amp; run <small id="golden-info"></small></h2>
     <div class="knobs">
       <label>top_k <input type="number" id="k-top_k" min="1" max="50"><span class="hint">no re-index needed</span></label>
-      <label>chunk_size <input type="number" id="k-chunk_size" min="50" max="8000"><span class="hint">needs re-index</span></label>
-      <label>chunk_overlap <input type="number" id="k-chunk_overlap" min="0"><span class="hint">needs re-index</span></label>
+      <label>chunk_strategy <select id="k-chunk_strategy"><option value="fixed">fixed</option><option value="markdown">markdown</option></select><span class="hint">needs re-index</span></label>
+      <label>chunk_size <input type="number" id="k-chunk_size" min="50" max="8000"><span class="hint">needs re-index (max size for markdown)</span></label>
+      <label>chunk_overlap <input type="number" id="k-chunk_overlap" min="0"><span class="hint">needs re-index (fixed only)</span></label>
       <label class="wide">llm_model <input type="text" id="k-llm_model"><span class="hint">OpenRouter slug that answers</span></label>
       <label>prompt_style <select id="k-prompt_style"><option>naive</option><option>grounded</option></select><span class="hint">system prompt</span></label>
       <label>retrieval_mode <select id="k-retrieval_mode"><option>vector</option><option>hybrid</option></select><span class="hint">no re-index needed</span></label>
@@ -289,7 +291,13 @@ document.querySelectorAll(".tabs button").forEach((b) =>
 );
 
 // ---------------- Evaluate ----------------
-const KNOBS = ["top_k", "chunk_size", "chunk_overlap", "llm_model", "prompt_style", "retrieval_mode", "judge_model", "label"];
+const KNOBS = ["top_k", "chunk_strategy", "chunk_size", "chunk_overlap", "llm_model", "prompt_style", "retrieval_mode", "judge_model", "label"];
+// "fixed 500/50" or "markdown 500" (markdown ignores overlap). Runs saved before
+// CHUNK_STRATEGY existed have no chunk_strategy: they were all "fixed".
+function chunkDesc(c) {
+  const strat = c.chunk_strategy ?? "fixed";
+  return strat === "fixed" ? `fixed ${c.chunk_size}/${c.chunk_overlap}` : `${strat} ${c.chunk_size}`;
+}
 const METRICS = [
   ["recall_at_k", "Recall@k", "share of evidence snippets found in the top-k chunks"],
   ["hit_at_k", "Hit@k", "at least one evidence snippet retrieved"],
@@ -334,9 +342,15 @@ async function initEval() {
   pollStatus();
 }
 
+function syncOverlap() {
+  $("k-chunk_overlap").disabled = $("k-chunk_strategy").value !== "fixed";
+}
+$("k-chunk_strategy").addEventListener("change", syncOverlap);
+
 function setKnobs(cfg) {
   KNOBS.forEach((k) => { if (cfg[k] != null) $("k-" + k).value = cfg[k]; });
   $("k-query_rewrite").checked = cfg.query_rewrite ?? false; // older reports predate rewriting
+  syncOverlap();
   $("k-reindex").checked = false;
   $("reindex-warn").hidden = true;
 }
@@ -428,7 +442,7 @@ function renderRuns() {
     const load = el("button", { type: "button", textContent: "Use knobs", title: "Copy this run's settings into the form" });
     load.addEventListener("click", (e) => {
       e.stopPropagation();
-      setKnobs({ prompt_style: "naive", retrieval_mode: "vector", ...c });  // runs from before these knobs were naive/vector
+      setKnobs({ chunk_strategy: "fixed", prompt_style: "naive", retrieval_mode: "vector", ...c });  // runs from before these knobs
       document.querySelectorAll("#cats input").forEach((cb) => (cb.checked = !c.categories || c.categories.includes(cb.value)));
     });
     const tr = el("tr", { className: "clickable" + (r.id === selectedId ? " selected" : "") },
@@ -436,7 +450,7 @@ function renderRuns() {
       el("td", { textContent: new Date(r.started_at).toLocaleString() }),
       el("td", { textContent: c.label || "" }),
       el("td", { className: "num", textContent: c.top_k }),
-      el("td", { className: "num", textContent: `${c.chunk_size}/${c.chunk_overlap}` }),
+      el("td", { className: "num", textContent: chunkDesc(c) }),
       el("td", { textContent: c.query_rewrite ? "on" : "off" }),
       el("td", { textContent: c.llm_model }),
       el("td", { textContent: c.prompt_style || "naive" }),
@@ -472,7 +486,7 @@ async function showRun(id) {
     el("small", { textContent: c.label ? `· ${c.label}` : "" })));
   box.append(el("div", { className: "cfg", textContent:
     `LLM ${c.llm_model} · prompt ${c.prompt_style || "naive"} · retrieval ${c.retrieval_mode || "vector"} · judge ${c.judge_model} · embed ${c.embed_model} · k=${c.top_k} · ` +
-    `chunks ${c.chunk_size}/${c.chunk_overlap}${c.reindexed ? " (re-indexed)" : ""} · ${c.n_chunks} chunks · ` +
+    `chunks ${chunkDesc(c)}${c.reindexed ? " (re-indexed)" : ""} · ${c.n_chunks} chunks · ` +
     `rewrite ${c.query_rewrite ? "on" : "off"} · ` +
     `${s.n} questions (${s.n_answerable} answerable) · ${rep.duration_s}s` + (s.errors ? ` · ${s.errors} errors` : "") +
     (base ? ` · deltas vs ${base.config.label || new Date(base.started_at).toLocaleString()}` : "") }));

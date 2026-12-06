@@ -235,10 +235,11 @@ class EvalParams:
     prompt_style: str = settings.prompt_style
     retrieval_mode: str = settings.retrieval_mode  # "vector" or "hybrid"; no re-index needed
     judge_model: str = settings.judge_model
+    chunk_strategy: str = settings.chunk_strategy
     chunk_size: int = settings.chunk_size
     chunk_overlap: int = settings.chunk_overlap
     query_rewrite: bool = settings.query_rewrite  # Stage 3: rewrite follow-ups before retrieval
-    reindex: bool = False  # re-chunk + re-embed with chunk_size/overlap before running
+    reindex: bool = False  # re-chunk + re-embed with chunk_strategy/size/overlap before running
     categories: list[str] | None = None  # None = whole golden set
     label: str = ""
 
@@ -261,7 +262,8 @@ def run_eval(params: EvalParams,
             from rag.ingest import ingest
             if on_progress:
                 on_progress("reindexing", 0, len(golden))
-            ingest(pipeline.conn, pipeline.embedder, params.chunk_size, params.chunk_overlap)
+            ingest(pipeline.conn, pipeline.embedder, params.chunk_size, params.chunk_overlap,
+                   params.chunk_strategy)
         n_chunks = pipeline.conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
         for i, item in enumerate(golden, start=1):
             try:
@@ -286,11 +288,16 @@ def run_eval(params: EvalParams,
     return EvalReport(
         started_at=started.isoformat(timespec="seconds"),
         duration_s=round(time.perf_counter() - t0, 1),
-        # chunk_size/overlap are only known for sure when this run re-indexed; otherwise
-        # they're whatever the last ingest used, which we assume matches .env.
+        # chunk_strategy, chunk_size and chunk_overlap describe the chunks table only when this
+        # run re-indexed (reindexed=True). Otherwise they are copied from .env/the request and
+        # we ASSUME the last ingest used the same values; nothing in the DB records them, so a
+        # table built with another strategy is mislabelled. Re-index when in doubt; n_chunks
+        # (92 markdown vs 49 fixed at size 500) is a quick sanity check.
+        # chunk_overlap is None for markdown, which ignores it.
         config={"label": params.label, "llm_model": params.llm_model,
                 "judge_model": params.judge_model, "embed_model": settings.embed_model,
-                "chunk_size": params.chunk_size, "chunk_overlap": params.chunk_overlap,
+                "chunk_strategy": params.chunk_strategy, "chunk_size": params.chunk_size,
+                "chunk_overlap": params.chunk_overlap if params.chunk_strategy == "fixed" else None,
                 "reindexed": params.reindex, "n_chunks": n_chunks, "top_k": params.top_k,
                 "prompt_style": pipeline.prompt_style, "retrieval_mode": pipeline.retrieval_mode,
                 "query_rewrite": params.query_rewrite, "categories": params.categories},

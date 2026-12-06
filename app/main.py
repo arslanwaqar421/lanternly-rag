@@ -114,6 +114,7 @@ class EvalRunRequest(BaseModel):
     prompt_style: Literal["naive", "grounded"] = settings.prompt_style
     retrieval_mode: Literal["vector", "hybrid"] = settings.retrieval_mode
     judge_model: str = settings.judge_model
+    chunk_strategy: Literal["fixed", "markdown"] = settings.chunk_strategy
     chunk_size: int = Field(settings.chunk_size, ge=50, le=8000)
     chunk_overlap: int = Field(settings.chunk_overlap, ge=0)
     query_rewrite: bool = settings.query_rewrite
@@ -154,7 +155,7 @@ def eval_config() -> dict:
 
 @app.post("/api/eval/run", status_code=202)
 def eval_run(req: EvalRunRequest) -> dict:
-    if req.chunk_overlap >= req.chunk_size:
+    if req.chunk_strategy == "fixed" and req.chunk_overlap >= req.chunk_size:
         raise HTTPException(status_code=422, detail="chunk_overlap must be smaller than chunk_size")
     if not _eval_lock.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="An eval run is already in progress.")

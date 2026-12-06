@@ -74,6 +74,7 @@
     font: inherit; font-size: 13px; color: var(--text); background: var(--bg);
     border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
   }
+  .knobs input:disabled { opacity: .5; }
   .hint { font-size: 11px; color: var(--muted); }
   .warn { color: var(--accent); }
   .cats { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
@@ -291,6 +292,12 @@ document.querySelectorAll(".tabs button").forEach((b) =>
 
 // ---------------- Evaluate ----------------
 const KNOBS = ["top_k", "chunk_strategy", "chunk_size", "chunk_overlap", "llm_model", "prompt_style", "retrieval_mode", "judge_model", "label"];
+// "fixed 500/50" or "markdown 500" (markdown ignores overlap). Runs saved before
+// CHUNK_STRATEGY existed have no chunk_strategy: they were all "fixed".
+function chunkDesc(c) {
+  const strat = c.chunk_strategy ?? "fixed";
+  return strat === "fixed" ? `fixed ${c.chunk_size}/${c.chunk_overlap}` : `${strat} ${c.chunk_size}`;
+}
 const METRICS = [
   ["recall_at_k", "Recall@k", "share of evidence snippets found in the top-k chunks"],
   ["hit_at_k", "Hit@k", "at least one evidence snippet retrieved"],
@@ -335,9 +342,15 @@ async function initEval() {
   pollStatus();
 }
 
+function syncOverlap() {
+  $("k-chunk_overlap").disabled = $("k-chunk_strategy").value !== "fixed";
+}
+$("k-chunk_strategy").addEventListener("change", syncOverlap);
+
 function setKnobs(cfg) {
   KNOBS.forEach((k) => { if (cfg[k] != null) $("k-" + k).value = cfg[k]; });
   $("k-query_rewrite").checked = cfg.query_rewrite ?? false; // older reports predate rewriting
+  syncOverlap();
   $("k-reindex").checked = false;
   $("reindex-warn").hidden = true;
 }
@@ -437,8 +450,7 @@ function renderRuns() {
       el("td", { textContent: new Date(r.started_at).toLocaleString() }),
       el("td", { textContent: c.label || "" }),
       el("td", { className: "num", textContent: c.top_k }),
-      // Runs saved before CHUNK_STRATEGY existed have no chunk_strategy: they were all "fixed".
-      el("td", { className: "num", textContent: `${c.chunk_strategy ?? "fixed"} ${c.chunk_size}/${c.chunk_overlap}` }),
+      el("td", { className: "num", textContent: chunkDesc(c) }),
       el("td", { textContent: c.query_rewrite ? "on" : "off" }),
       el("td", { textContent: c.llm_model }),
       el("td", { textContent: c.prompt_style || "naive" }),

@@ -262,7 +262,7 @@ function refreshHealth() {
   fetch("/api/health")
     .then(async (r) => {
       const d = await r.json();
-      $("status").textContent = r.ok ? `${d.chunks} chunks · ${d.llm_model} · k=${d.top_k}` : d.detail;
+      $("status").textContent = r.ok ? `${d.chunks} chunks · ${d.llm_model} · ${d.prompt_style} prompt · k=${d.top_k}` : d.detail;
     })
     .catch(() => ($("status").textContent = "API unreachable"));
 }

@@ -95,7 +95,8 @@ def health() -> dict:
         n = app.state.pipeline.conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
     except psycopg.errors.UndefinedTable:
         raise HTTPException(status_code=503, detail="No chunks table yet: run `uv run python -m scripts.ingest`.")
-    return {"status": "ok", "chunks": n, "llm_model": settings.llm_model, "top_k": settings.top_k}
+    return {"status": "ok", "chunks": n, "llm_model": settings.llm_model,
+            "prompt_style": app.state.pipeline.prompt_style, "top_k": settings.top_k}
 
 
 

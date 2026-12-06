@@ -56,7 +56,23 @@ Rules:
 
 Reply with JSON only: {{"verdict": "correct" | "partial" | "incorrect", "reason": "<one sentence>"}}"""
 
-JUDGE_FAITHFULNESS = """You check whether a chatbot answer is grounded in what it was given.
+# Single-turn prompt: kept identical to the pre-history version so single-turn verdicts
+# stay comparable with older baselines.
+JUDGE_FAITHFULNESS = """You check whether a chatbot answer is grounded in the context it was given.
+
+Context:
+{context}
+
+Chatbot answer: {answer}
+
+"faithful" means every factual claim in the answer is supported by the context (saying
+"I don't know" is faithful). "unfaithful" means it states at least one fact that is not in,
+or contradicts, the context.
+
+Reply with JSON only: {{"verdict": "faithful" | "unfaithful", "reason": "<one sentence>"}}"""
+
+# Follow-up prompt: the earlier turns count as grounding too, since the bot saw them.
+JUDGE_FAITHFULNESS_WITH_HISTORY = """You check whether a chatbot answer is grounded in what it was given.
 
 {history_block}Retrieved context:
 {context}
@@ -64,7 +80,7 @@ JUDGE_FAITHFULNESS = """You check whether a chatbot answer is grounded in what i
 Chatbot answer: {answer}
 
 "faithful" means every factual claim in the answer is supported by the retrieved context
-or by facts already stated in the prior conversation, if any (saying "I don't know" is faithful).
+or by facts already stated in the prior conversation (saying "I don't know" is faithful).
 "unfaithful" means it states at least one fact that is in neither, or that contradicts them.
 
 Reply with JSON only: {{"verdict": "faithful" | "unfaithful", "reason": "<one sentence>"}}"""
@@ -72,15 +88,24 @@ Reply with JSON only: {{"verdict": "faithful" | "unfaithful", "reason": "<one se
 
 def format_history(history: list[dict]) -> str:
     """Render earlier turns as a labelled transcript for a judge prompt. Empty history
-    renders as "" so single-turn questions get no confusing empty section."""
+    renders as "" so single-turn prompts are unchanged."""
     if not history:
         return ""
     lines = [f"{m['role'].capitalize()}: {m['content']}" for m in history]
-    return "Prior conversation (earlier turns, before the latest question):\n" + "\n".join(lines) + "\n\n"
+    return "Prior conversation:\n" + "\n".join(lines) + "\n\n"
+
+
+def correctness_prompt(item: dict, answer: str, history: list[dict]) -> str:
+    return JUDGE_CORRECTNESS.format(
+        history_block=format_history(history), question=item["question"],
+        expected=item["expected_answer"], answerable="yes" if item["answerable"] else "no",
+        answer=answer)
 
 
 def faithfulness_prompt(context: str, answer: str, history: list[dict]) -> str:
-    return JUDGE_FAITHFULNESS.format(
+    if not history:
+        return JUDGE_FAITHFULNESS.format(context=context, answer=answer)
+    return JUDGE_FAITHFULNESS_WITH_HISTORY.format(
         history_block=format_history(history), context=context, answer=answer)
 
 
@@ -157,10 +182,7 @@ def evaluate_one(pipeline: RAGPipeline, item: dict, judge_model: str) -> Questio
     answer = pipeline.ask(item["question"], history)
     found, recall, hit, rr = retrieval_metrics(item["evidence"], answer.chunks)
 
-    c = _judge(JUDGE_CORRECTNESS.format(
-        history_block=format_history(history), question=item["question"],
-        expected=item["expected_answer"], answerable="yes" if item["answerable"] else "no",
-        answer=answer.text), judge_model)
+    c = _judge(correctness_prompt(item, answer.text, history), judge_model)
     c_verdict = str(c.get("verdict", "unparsed")).lower()
 
     context = "\n\n---\n\n".join(ch.content for ch in answer.chunks)

@@ -193,12 +193,13 @@ function add(cls, text) {
   return el;
 }
 
-function renderSources(el, chunks) {
+function renderSources(el, chunks, searchQuery, question) {
   const d = document.createElement("details");
   d.className = "sources";
   d.hidden = !$("show-sources").checked;
   const s = document.createElement("summary");
-  s.textContent = `${chunks.length} retrieved chunks`;
+  s.textContent = `${chunks.length} retrieved chunks` +
+    (searchQuery && searchQuery !== question ? ` · searched: ${searchQuery}` : "");
   d.append(s);
   chunks.forEach((c, i) => {
     const div = document.createElement("div");
@@ -227,7 +228,7 @@ async function ask(question) {
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${res.status}`);
     bot.className = "msg bot";
     bot.textContent = data.answer;
-    renderSources(bot, data.chunks);
+    renderSources(bot, data.chunks, data.search_query, question);
     history.push({ role: "user", content: question }, { role: "assistant", content: data.answer });
   } catch (err) {
     bot.className = "msg bot error";

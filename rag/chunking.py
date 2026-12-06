@@ -33,7 +33,8 @@ import re
 
 STRATEGIES = ("fixed", "markdown")
 
-_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+# Closing hashes only count after whitespace (CommonMark), so "# Using C#" keeps its "#".
+_HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 _TABLE_SEPARATOR = re.compile(r"^\|?\s*:?-{2,}")
 # Below this many characters of room after the heading prefix, the budget is ignored:
 # better a chunk slightly over CHUNK_SIZE than one that is all prefix and no content.

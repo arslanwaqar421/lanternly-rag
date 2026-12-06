@@ -5,7 +5,7 @@ chat CLI and the eval harness use, so the web UI shows exactly what we measure.
 
     GET  /             the in-app chat page (app/static/index.html)
     POST /api/chat     question + client-held history -> answer + retrieved chunks
-    GET  /api/search   retrieval only, no LLM (like scripts/search.py)
+    GET  /api/search   retrieval only, no LLM (like scripts/search.py); ?mode=vector|hybrid
     GET  /api/health   DB reachable + chunk count
     GET  /api/eval/config          current .env defaults + golden-set categories
     POST /api/eval/run             start a golden-set run with the given knobs (background)
@@ -84,9 +84,10 @@ def chat(req: ChatRequest) -> ChatResponse:
 
 
 @app.get("/api/search", response_model=list[Chunk])
-def search(q: str = Query(min_length=1), k: int = Query(settings.top_k, ge=1, le=50)) -> list[Chunk]:
+def search(q: str = Query(min_length=1), k: int = Query(settings.top_k, ge=1, le=50),
+           mode: Literal["vector", "hybrid"] | None = None) -> list[Chunk]:
     p = app.state.pipeline
-    return _to_chunks(retrieve(p.conn, p.embedder, q, k))
+    return _to_chunks(retrieve(p.conn, p.embedder, q, k, mode=mode or p.retrieval_mode))
 
 
 @app.get("/api/health")
@@ -96,7 +97,8 @@ def health() -> dict:
     except psycopg.errors.UndefinedTable:
         raise HTTPException(status_code=503, detail="No chunks table yet: run `uv run python -m scripts.ingest`.")
     return {"status": "ok", "chunks": n, "llm_model": settings.llm_model,
-            "prompt_style": app.state.pipeline.prompt_style, "top_k": settings.top_k}
+            "prompt_style": app.state.pipeline.prompt_style,
+            "retrieval_mode": app.state.pipeline.retrieval_mode, "top_k": settings.top_k}
 
 
 
@@ -108,6 +110,7 @@ class EvalRunRequest(BaseModel):
     top_k: int = Field(settings.top_k, ge=1, le=50)
     llm_model: str = settings.llm_model
     prompt_style: Literal["naive", "grounded"] = settings.prompt_style
+    retrieval_mode: Literal["vector", "hybrid"] = settings.retrieval_mode
     judge_model: str = settings.judge_model
     chunk_size: int = Field(settings.chunk_size, ge=50, le=8000)
     chunk_overlap: int = Field(settings.chunk_overlap, ge=0)

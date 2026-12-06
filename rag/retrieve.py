@@ -6,8 +6,8 @@ to the embedding model ERR_4012, ERR_4013 and ERR_4031 look almost the same.
 A keyword ranking catches the exact token, and RRF merges the two rankings without
 having to put cosine similarities and keyword scores on the same scale.
 
-RETRIEVAL_MODE in .env switches it: `vector` reproduces the Stage 1 baseline exactly,
-`hybrid` (default) is this stage.
+RETRIEVAL_MODE in .env sets the default (RAGPipeline and the eval can override it per
+run): `vector` reproduces the Stage 1 baseline exactly, `hybrid` (default) is this stage.
 
 What this deliberately does NOT do (yet):
   - no stored tsvector column or GIN index. `to_tsvector(content)` is computed on the
@@ -24,7 +24,6 @@ from dataclasses import dataclass
 
 import psycopg
 
-from rag.config import settings
 from rag.embeddings import Embedder
 
 RETRIEVAL_MODES = ("vector", "hybrid")
@@ -125,9 +124,8 @@ LIMIT %(k)s
 
 
 def retrieve(conn: psycopg.Connection, embedder: Embedder, query: str, k: int,
-             mode: str | None = None) -> list[RetrievedChunk]:
-    """Top-k chunks for `query`. `mode` is 'vector' or 'hybrid'; defaults to RETRIEVAL_MODE."""
-    mode = mode or settings.retrieval_mode
+             mode: str) -> list[RetrievedChunk]:
+    """Top-k chunks for `query`. `mode` is one of RETRIEVAL_MODES ('vector' or 'hybrid')."""
     q_vec = embedder.embed_query(query)
     if mode == "vector":
         rows = conn.execute(_VECTOR_SQL, {"q_vec": q_vec, "k": k}).fetchall()
@@ -135,5 +133,5 @@ def retrieve(conn: psycopg.Connection, embedder: Embedder, query: str, k: int,
         rows = conn.execute(_HYBRID_SQL, {"query": query, "q_vec": q_vec, "k": k,
                                           "kw_min_ratio": KEYWORD_MIN_RATIO, "rrf_k": RRF_K}).fetchall()
     else:
-        raise ValueError(f"RETRIEVAL_MODE must be 'vector' or 'hybrid', got {mode!r}")
+        raise ValueError(f"retrieval mode must be one of {RETRIEVAL_MODES}, got {mode!r}")
     return [RetrievedChunk(*row) for row in rows]

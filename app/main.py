@@ -116,6 +116,7 @@ class EvalRunRequest(BaseModel):
     judge_model: str = settings.judge_model
     chunk_size: int = Field(settings.chunk_size, ge=50, le=8000)
     chunk_overlap: int = Field(settings.chunk_overlap, ge=0)
+    query_rewrite: bool = settings.query_rewrite
     reindex: bool = False
     categories: list[str] | None = None
     label: str = ""

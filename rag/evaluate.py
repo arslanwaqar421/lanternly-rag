@@ -120,6 +120,7 @@ class QuestionResult:
     expected_answer: str
     answerable: bool
     history: list[dict]
+    search_query: str  # what retrieval searched: the question, or its history-aware rewrite
     answer: str
     chunks: list[dict]
     evidence: list[str]
@@ -195,7 +196,7 @@ def evaluate_one(pipeline: RAGPipeline, item: dict, judge_model: str) -> Questio
     return QuestionResult(
         id=item["id"], category=item["category"], question=item["question"],
         expected_answer=item["expected_answer"], answerable=item["answerable"], history=history,
-        answer=answer.text,
+        search_query=answer.search_query, answer=answer.text,
         chunks=[{"doc_path": ch.doc_path, "chunk_index": ch.chunk_index,
                  "score": ch.score, "content": ch.content} for ch in answer.chunks],
         evidence=item["evidence"], evidence_found=found,
@@ -236,6 +237,7 @@ class EvalParams:
     judge_model: str = settings.judge_model
     chunk_size: int = settings.chunk_size
     chunk_overlap: int = settings.chunk_overlap
+    query_rewrite: bool = settings.query_rewrite  # Stage 3: rewrite follow-ups before retrieval
     reindex: bool = False  # re-chunk + re-embed with chunk_size/overlap before running
     categories: list[str] | None = None  # None = whole golden set
     label: str = ""
@@ -249,7 +251,8 @@ def run_eval(params: EvalParams,
         golden = [g for g in golden if g["category"] in params.categories]
     pipeline = RAGPipeline(top_k=params.top_k, llm_model=params.llm_model,
                            prompt_style=params.prompt_style,
-                           retrieval_mode=params.retrieval_mode)
+                           retrieval_mode=params.retrieval_mode,
+                           query_rewrite=params.query_rewrite)
     started = datetime.now(timezone.utc)
     t0 = time.perf_counter()
     results: list[QuestionResult] = []
@@ -267,7 +270,7 @@ def run_eval(params: EvalParams,
                 results.append(QuestionResult(
                     id=item["id"], category=item["category"], question=item["question"],
                     expected_answer=item["expected_answer"], answerable=item["answerable"],
-                    history=item.get("history", []), answer="", chunks=[], evidence=item["evidence"],
+                    history=item.get("history", []), search_query="", answer="", chunks=[], evidence=item["evidence"],
                     evidence_found=[], recall=None, hit=None, reciprocal_rank=None,
                     correctness=None, correctness_verdict="error", correctness_reason="",
                     faithfulness=None, faithfulness_reason="", seconds=0.0, error=str(e)))
@@ -290,7 +293,7 @@ def run_eval(params: EvalParams,
                 "chunk_size": params.chunk_size, "chunk_overlap": params.chunk_overlap,
                 "reindexed": params.reindex, "n_chunks": n_chunks, "top_k": params.top_k,
                 "prompt_style": pipeline.prompt_style, "retrieval_mode": pipeline.retrieval_mode,
-                "categories": params.categories},
+                "query_rewrite": params.query_rewrite, "categories": params.categories},
         summary=summarize(results),
         by_category={cat: summarize(rs) for cat, rs in by_cat.items()},
         results=[asdict(r) for r in results],

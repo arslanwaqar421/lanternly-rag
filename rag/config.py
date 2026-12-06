@@ -24,7 +24,7 @@ class Settings:
     chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "50"))
     top_k: int = int(os.getenv("TOP_K", "4"))
     # Which system prompt the pipeline uses: "naive" (Stage 1 baseline) or "grounded".
-    prompt_style: str = os.getenv("PROMPT_STYLE", "grounded")
+    prompt_style: str = os.getenv("PROMPT_STYLE", "grounded").strip().lower()
 
 
 settings = Settings()

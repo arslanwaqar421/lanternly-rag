@@ -36,6 +36,8 @@ Reply with the search query only, on one line, with no quotes or preamble."""
 
 # Things a chatty model sometimes prepends despite being told not to.
 _PREAMBLE = re.compile(r"^\s*(standalone\s+)?(search\s+)?(query|rewritten query|question)\s*:\s*", re.I)
+# ...and quotes it wraps the whole query in (opening -> closing).
+_QUOTE_PAIRS = {'"': '"', "'": "'", "`": "`", "“": "”", "‘": "’"}
 
 
 def _format_history(history: list[dict]) -> str:
@@ -45,7 +47,12 @@ def _format_history(history: list[dict]) -> str:
 def _clean(raw: str) -> str:
     line = next((ln for ln in raw.splitlines() if ln.strip()), "")
     line = _PREAMBLE.sub("", line).strip()
-    return line.strip("\"'`“”‘’ ").strip()
+    # Only unwrap a matching pair around the whole line, so '"Pro" plan limits' and
+    # '"Pro" vs "Team"' keep their quotes (an apostrophe inside '...' is fine: "can't").
+    close = _QUOTE_PAIRS.get(line[:1])
+    if len(line) >= 2 and line[-1] == close and (close == "'" or close not in line[1:-1]):
+        line = line[1:-1].strip()
+    return line
 
 
 def condense_query(question: str, history: list[dict], model: str | None = None) -> str:

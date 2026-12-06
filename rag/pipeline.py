@@ -1,4 +1,4 @@
-"""The whole Stage 1 RAG loop: retrieve -> augment -> generate.
+"""The whole RAG loop: retrieve -> augment -> generate.
 
 Both the chat CLI and (in Stage 2) the evaluation harness call `ask()`,
 so whatever we measure is exactly what the user experiences.
@@ -11,15 +11,37 @@ from rag.embeddings import get_embedder
 from rag.llm import chat
 from rag.retrieve import RetrievedChunk, retrieve
 
-# Deliberately minimal. Notice what it does NOT say:
-#   - nothing about answering ONLY from the context
-#   - nothing about saying "I don't know"
-#   - nothing about citing sources or preferring current policies
-SYSTEM_PROMPT = """You are a helpful support assistant for Lanternly, a team workspace app.
+# Two system prompts, picked with PROMPT_STYLE in .env so the Stage 1 baseline
+# stays reproducible.
+#
+# "naive" (Stage 1): deliberately minimal. It never says to answer ONLY from the
+# context and never says "I don't know", so when retrieval misses, the model
+# fills the gap from its own head (invented plan tables, generic troubleshooting).
+#
+# "grounded" (Stage 3, one knob): answer only from the context and the
+# conversation; if the answer isn't there, say so and point to support instead
+# of guessing; never invent plan names, error codes, numbers or settings paths.
+# It still deliberately does NOT say anything about:
+#   - preferring the newest policy when two docs conflict (dates / superseded docs)
+#   - the user's region or plan
+#   - citing sources
+# Those are separate gaps with their own future stages.
+PROMPTS = {
+    "naive": """You are a helpful support assistant for Lanternly, a team workspace app.
 Use the context below to answer the user's question.
 
 Context:
-{context}"""
+{context}""",
+    "grounded": """You are a helpful support assistant for Lanternly, a team workspace app.
+Answer the user's question using ONLY the context below and the conversation so far.
+If the context does not contain the answer, say plainly that you don't know and suggest \
+contacting Lanternly support. Do not guess or fill gaps with general knowledge.
+Never invent plan names, error codes, prices, numbers, limits or settings paths that \
+are not in the context.
+
+Context:
+{context}""",
+}
 
 
 @dataclass
@@ -29,7 +51,12 @@ class Answer:
 
 
 class RAGPipeline:
-    def __init__(self, top_k: int = settings.top_k, llm_model: str | None = None):
+    def __init__(self, top_k: int = settings.top_k, llm_model: str | None = None,
+                 prompt_style: str | None = None):
+        self.prompt_style = prompt_style or settings.prompt_style
+        if self.prompt_style not in PROMPTS:
+            raise ValueError(f"PROMPT_STYLE must be one of {sorted(PROMPTS)}, got {self.prompt_style!r}")
+        self.system_prompt = PROMPTS[self.prompt_style]
         self.conn = get_conn()
         self.embedder = get_embedder()
         self.top_k = top_k
@@ -44,7 +71,7 @@ class RAGPipeline:
 
         # 2. AUGMENT: paste the chunks into the system prompt.
         context = "\n\n---\n\n".join(c.content for c in chunks)
-        messages = [{"role": "system", "content": SYSTEM_PROMPT.format(context=context)}]
+        messages = [{"role": "system", "content": self.system_prompt.format(context=context)}]
         messages += history  # the LLM sees history, even though retrieval didn't
         messages.append({"role": "user", "content": question})
 

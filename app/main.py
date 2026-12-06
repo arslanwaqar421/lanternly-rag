@@ -65,6 +65,7 @@ class Chunk(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     chunks: list[Chunk]
+    search_query: str  # what retrieval searched (the question, or its history-aware rewrite)
 
 
 def _to_chunks(chunks: list[RetrievedChunk]) -> list[Chunk]:
@@ -80,7 +81,8 @@ def chat(req: ChatRequest) -> ChatResponse:
         answer = app.state.pipeline.ask(req.question, [m.model_dump() for m in req.history])
     except RuntimeError as e:  # e.g. OPENROUTER_API_KEY not set
         raise HTTPException(status_code=503, detail=str(e))
-    return ChatResponse(answer=answer.text, chunks=_to_chunks(answer.chunks))
+    return ChatResponse(answer=answer.text, chunks=_to_chunks(answer.chunks),
+                        search_query=answer.search_query)
 
 
 @app.get("/api/search", response_model=list[Chunk])

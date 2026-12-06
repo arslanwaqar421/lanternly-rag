@@ -10,6 +10,7 @@ from rag.db import get_conn
 from rag.embeddings import get_embedder
 from rag.llm import chat
 from rag.retrieve import RETRIEVAL_MODES, RetrievedChunk, retrieve
+from rag.rewrite import condense_query
 
 # Two system prompts, picked with PROMPT_STYLE in .env so the Stage 1 baseline
 # stays reproducible.
@@ -52,11 +53,13 @@ Context:
 class Answer:
     text: str
     chunks: list[RetrievedChunk] = field(default_factory=list)
+    search_query: str = ""  # what retrieval actually searched (== question unless rewritten)
 
 
 class RAGPipeline:
     def __init__(self, top_k: int = settings.top_k, llm_model: str | None = None,
-                 prompt_style: str | None = None, retrieval_mode: str | None = None):
+                 prompt_style: str | None = None, retrieval_mode: str | None = None,
+                 query_rewrite: bool = settings.query_rewrite):
         # Validate before opening the DB / loading the model, so a typo fails at startup.
         self.prompt_style = prompt_style or settings.prompt_style
         if self.prompt_style not in PROMPTS:
@@ -69,19 +72,25 @@ class RAGPipeline:
         self.embedder = get_embedder()
         self.top_k = top_k
         self.llm_model = llm_model or settings.llm_model  # the eval tab can override per run
+        self.query_rewrite = query_rewrite
 
     def ask(self, question: str, history: list[dict] | None = None) -> Answer:
         history = history or []
 
-        # 1. RETRIEVE. Naive: only the latest message is searched. Chat history
-        #    is ignored, so a follow-up like "how do I fix it?" searches for... "it".
-        chunks = retrieve(self.conn, self.embedder, question, self.top_k, mode=self.retrieval_mode)
+        # 1. RETRIEVE. Stage 3: with history, an extra LLM call first rewrites a follow-up
+        #    like "how do I fix it?" into a standalone query ("how do I fix ERR_4012?").
+        #    With QUERY_REWRITE=false (or no history) the latest message is searched as-is.
+        search_query = question
+        if self.query_rewrite and history:
+            search_query = condense_query(question, history, model=self.llm_model)
+        chunks = retrieve(self.conn, self.embedder, search_query, self.top_k, mode=self.retrieval_mode)
 
         # 2. AUGMENT: paste the chunks into the system prompt.
         context = "\n\n---\n\n".join(c.content for c in chunks)
         messages = [{"role": "system", "content": self.system_prompt.format(context=context)}]
-        messages += history  # the LLM sees history, even though retrieval didn't
-        messages.append({"role": "user", "content": question})
+        messages += history  # the LLM sees full history; retrieval only sees it via the rewrite
+        messages.append({"role": "user", "content": question})  # original wording, not the rewrite
 
         # 3. GENERATE
-        return Answer(text=chat(messages, model=self.llm_model), chunks=chunks)
+        return Answer(text=chat(messages, model=self.llm_model), chunks=chunks,
+                      search_query=search_query)

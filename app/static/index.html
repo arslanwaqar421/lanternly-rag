@@ -70,7 +70,7 @@
   .knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; }
   .knobs .wide { grid-column: span 2; }
   .knobs label, .field { display: flex; flex-direction: column; align-items: stretch; gap: 3px; font-size: 12px; cursor: default; }
-  .knobs input[type=text], .knobs input[type=number] {
+  .knobs input[type=text], .knobs input[type=number], .knobs select {
     font: inherit; font-size: 13px; color: var(--text); background: var(--bg);
     border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
   }
@@ -142,6 +142,7 @@
       <label>chunk_size <input type="number" id="k-chunk_size" min="50" max="8000"><span class="hint">needs re-index</span></label>
       <label>chunk_overlap <input type="number" id="k-chunk_overlap" min="0"><span class="hint">needs re-index</span></label>
       <label class="wide">llm_model <input type="text" id="k-llm_model"><span class="hint">OpenRouter slug that answers</span></label>
+      <label>prompt_style <select id="k-prompt_style"><option>naive</option><option>grounded</option></select><span class="hint">system prompt</span></label>
       <label class="wide">judge_model <input type="text" id="k-judge_model"><span class="hint">OpenRouter slug that grades</span></label>
       <label class="wide">label <input type="text" id="k-label" placeholder="e.g. k=8"><span class="hint">to tell runs apart</span></label>
     </div>
@@ -261,7 +262,7 @@ function refreshHealth() {
   fetch("/api/health")
     .then(async (r) => {
       const d = await r.json();
-      $("status").textContent = r.ok ? `${d.chunks} chunks · ${d.llm_model} · k=${d.top_k}` : d.detail;
+      $("status").textContent = r.ok ? `${d.chunks} chunks · ${d.llm_model} · ${d.prompt_style} prompt · k=${d.top_k}` : d.detail;
     })
     .catch(() => ($("status").textContent = "API unreachable"));
 }
@@ -279,7 +280,7 @@ document.querySelectorAll(".tabs button").forEach((b) =>
 );
 
 // ---------------- Evaluate ----------------
-const KNOBS = ["top_k", "chunk_size", "chunk_overlap", "llm_model", "judge_model", "label"];
+const KNOBS = ["top_k", "chunk_size", "chunk_overlap", "llm_model", "prompt_style", "judge_model", "label"];
 const METRICS = [
   ["recall_at_k", "Recall@k", "share of evidence snippets found in the top-k chunks"],
   ["hit_at_k", "Hit@k", "at least one evidence snippet retrieved"],
@@ -400,7 +401,7 @@ function renderRuns() {
   const thead = el("tr", {},
     el("th", { textContent: "◉" }), el("th", { textContent: "When" }), el("th", { textContent: "Label" }),
     el("th", { className: "num", textContent: "k" }), el("th", { className: "num", textContent: "chunk" }),
-    el("th", { textContent: "LLM" }), el("th", { className: "num", textContent: "n" }),
+    el("th", { textContent: "LLM" }), el("th", { textContent: "Prompt" }), el("th", { className: "num", textContent: "n" }),
     ...METRICS.map(([, l]) => el("th", { className: "num", textContent: l })), el("th"));
   const tbody = el("tbody");
   runs.forEach((r) => {
@@ -416,7 +417,7 @@ function renderRuns() {
     const load = el("button", { type: "button", textContent: "Use knobs", title: "Copy this run's settings into the form" });
     load.addEventListener("click", (e) => {
       e.stopPropagation();
-      setKnobs(c);
+      setKnobs({ prompt_style: "naive", ...c });
       document.querySelectorAll("#cats input").forEach((cb) => (cb.checked = !c.categories || c.categories.includes(cb.value)));
     });
     const tr = el("tr", { className: "clickable" + (r.id === selectedId ? " selected" : "") },
@@ -426,6 +427,7 @@ function renderRuns() {
       el("td", { className: "num", textContent: c.top_k }),
       el("td", { className: "num", textContent: `${c.chunk_size}/${c.chunk_overlap}` }),
       el("td", { textContent: c.llm_model }),
+      el("td", { textContent: c.prompt_style || "naive" }),
       el("td", { className: "num", textContent: r.summary.n }),
       ...METRICS.map(([m]) => el("td", { className: "num" }, fmt(r.summary[m]),
         base && base.id !== r.id ? deltaSpan(r.summary[m], base.summary[m]) : null)),
@@ -456,7 +458,7 @@ async function showRun(id) {
   box.append(el("h2", {}, `Run ${new Date(rep.started_at).toLocaleString()} `,
     el("small", { textContent: c.label ? `· ${c.label}` : "" })));
   box.append(el("div", { className: "cfg", textContent:
-    `LLM ${c.llm_model} · judge ${c.judge_model} · embed ${c.embed_model} · k=${c.top_k} · ` +
+    `LLM ${c.llm_model} · prompt ${c.prompt_style || "naive"} · judge ${c.judge_model} · embed ${c.embed_model} · k=${c.top_k} · ` +
     `chunks ${c.chunk_size}/${c.chunk_overlap}${c.reindexed ? " (re-indexed)" : ""} · ${c.n_chunks} chunks · ` +
     `${s.n} questions (${s.n_answerable} answerable) · ${rep.duration_s}s` + (s.errors ? ` · ${s.errors} errors` : "") +
     (base ? ` · deltas vs ${base.config.label || new Date(base.started_at).toLocaleString()}` : "") }));

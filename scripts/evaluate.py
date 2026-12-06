@@ -14,6 +14,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("-k", "--top-k", type=int, default=settings.top_k)
     ap.add_argument("--llm-model", default=settings.llm_model)
+    ap.add_argument("--prompt-style", choices=["naive", "grounded"], default=settings.prompt_style)
     ap.add_argument("--judge-model", default=settings.judge_model)
     ap.add_argument("--chunk-size", type=int, default=settings.chunk_size)
     ap.add_argument("--chunk-overlap", type=int, default=settings.chunk_overlap)
@@ -22,7 +23,8 @@ def main() -> None:
     ap.add_argument("--label", default="")
     a = ap.parse_args()
 
-    params = EvalParams(top_k=a.top_k, llm_model=a.llm_model, judge_model=a.judge_model,
+    params = EvalParams(top_k=a.top_k, llm_model=a.llm_model, prompt_style=a.prompt_style,
+                        judge_model=a.judge_model,
                         chunk_size=a.chunk_size, chunk_overlap=a.chunk_overlap,
                         reindex=a.reindex, categories=a.category, label=a.label)
     report = run_eval(params, lambda phase, done, total: print(f"\r{phase} {done}/{total}", end="", flush=True))

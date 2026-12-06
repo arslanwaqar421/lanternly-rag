@@ -231,6 +231,7 @@ class EvalParams:
     """The knobs the Evaluate tab can turn for one run. Unset values fall back to .env."""
     top_k: int = settings.top_k
     llm_model: str = settings.llm_model
+    prompt_style: str = settings.prompt_style
     judge_model: str = settings.judge_model
     chunk_size: int = settings.chunk_size
     chunk_overlap: int = settings.chunk_overlap
@@ -245,7 +246,8 @@ def run_eval(params: EvalParams,
     golden = load_golden()
     if params.categories:
         golden = [g for g in golden if g["category"] in params.categories]
-    pipeline = RAGPipeline(top_k=params.top_k, llm_model=params.llm_model)
+    pipeline = RAGPipeline(top_k=params.top_k, llm_model=params.llm_model,
+                           prompt_style=params.prompt_style)
     started = datetime.now(timezone.utc)
     t0 = time.perf_counter()
     results: list[QuestionResult] = []
@@ -285,7 +287,7 @@ def run_eval(params: EvalParams,
                 "judge_model": params.judge_model, "embed_model": settings.embed_model,
                 "chunk_size": params.chunk_size, "chunk_overlap": params.chunk_overlap,
                 "reindexed": params.reindex, "n_chunks": n_chunks, "top_k": params.top_k,
-                "categories": params.categories},
+                "prompt_style": pipeline.prompt_style, "categories": params.categories},
         summary=summarize(results),
         by_category={cat: summarize(rs) for cat, rs in by_cat.items()},
         results=[asdict(r) for r in results],

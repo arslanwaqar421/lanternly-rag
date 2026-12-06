@@ -95,7 +95,8 @@ def health() -> dict:
         n = app.state.pipeline.conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
     except psycopg.errors.UndefinedTable:
         raise HTTPException(status_code=503, detail="No chunks table yet: run `uv run python -m scripts.ingest`.")
-    return {"status": "ok", "chunks": n, "llm_model": settings.llm_model, "top_k": settings.top_k}
+    return {"status": "ok", "chunks": n, "llm_model": settings.llm_model,
+            "prompt_style": app.state.pipeline.prompt_style, "top_k": settings.top_k}
 
 
 
@@ -106,6 +107,7 @@ def health() -> dict:
 class EvalRunRequest(BaseModel):
     top_k: int = Field(settings.top_k, ge=1, le=50)
     llm_model: str = settings.llm_model
+    prompt_style: Literal["naive", "grounded"] = settings.prompt_style
     judge_model: str = settings.judge_model
     chunk_size: int = Field(settings.chunk_size, ge=50, le=8000)
     chunk_overlap: int = Field(settings.chunk_overlap, ge=0)

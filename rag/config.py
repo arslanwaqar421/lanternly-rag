@@ -25,6 +25,8 @@ class Settings:
     top_k: int = int(os.getenv("TOP_K", "4"))
     # Which system prompt the pipeline uses: "naive" (Stage 1 baseline) or "grounded".
     prompt_style: str = os.getenv("PROMPT_STYLE", "grounded").strip().lower()
+    # "vector" = Stage 1 pure cosine search; "hybrid" = keyword + vector fused with RRF (Stage 3).
+    retrieval_mode: str = os.getenv("RETRIEVAL_MODE", "hybrid")
 
 
 settings = Settings()

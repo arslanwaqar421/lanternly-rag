@@ -22,6 +22,10 @@ What `markdown` deliberately doesn't do:
     overlap used to smuggle across a cut
   - no merging of small sibling sections: a 300-char ERR_4012 section is its own chunk
     even if CHUNK_SIZE would fit two of them (merging would mix topics again)
+    Side effect: chunks are smaller (corpus: 92 chunks, median ~227 chars, vs 49 at ~500
+    for `fixed`), so at the same k the LLM sees roughly half the text. The attributable
+    comparison is fixed@k=4 vs markdown@k=8 (about equal context); markdown@k=4 is a side
+    run that isolates the "less context" effect.
   - front matter is NOT turned into metadata. It stays as plain text in the doc's first
     chunk, exactly as `fixed` leaves it in chunk 0, so this stage changes one thing only:
     where the cuts go. Parsing it into columns for filtering (outdated_trap, region) is

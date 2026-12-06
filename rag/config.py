@@ -20,7 +20,11 @@ class Settings:
     judge_model: str = os.getenv("JUDGE_MODEL", "") or os.getenv("LLM_MODEL", "deepseek/deepseek-chat")
     embed_model: str = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
     database_url: str = os.getenv("DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag")
+    # "fixed" = Stage 1 character window; "markdown" = Stage 3 heading/table-aware splitter.
+    chunk_strategy: str = os.getenv("CHUNK_STRATEGY", "markdown")
+    # Window size for "fixed"; max chunk size (heading prefix included) for "markdown".
     chunk_size: int = int(os.getenv("CHUNK_SIZE", "500"))
+    # Only used by "fixed".
     chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "50"))
     top_k: int = int(os.getenv("TOP_K", "4"))
     # Which system prompt the pipeline uses: "naive" (Stage 1 baseline) or "grounded".

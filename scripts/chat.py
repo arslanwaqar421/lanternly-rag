@@ -10,7 +10,8 @@ from rag.pipeline import RAGPipeline
 
 
 def print_chunks(answer) -> None:
-    print("\n  Retrieved:")
+    print(f"\n  Searched: {answer.search_query}")
+    print("  Retrieved:")
     for rank, c in enumerate(answer.chunks, start=1):
         preview = " ".join(c.content.split())[:110]
         print(f"   {rank}. ({c.score:.3f}) {c.doc_path}#{c.chunk_index}: {preview}...")

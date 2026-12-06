@@ -21,6 +21,8 @@ def main() -> None:
     ap.add_argument("--judge-model", default=settings.judge_model)
     ap.add_argument("--chunk-size", type=int, default=settings.chunk_size)
     ap.add_argument("--chunk-overlap", type=int, default=settings.chunk_overlap)
+    ap.add_argument("--query-rewrite", action=argparse.BooleanOptionalAction, default=settings.query_rewrite,
+                    help="rewrite follow-ups into standalone queries before retrieval (QUERY_REWRITE)")
     ap.add_argument("--reindex", action="store_true", help="re-chunk + re-embed before running")
     ap.add_argument("--category", action="append", help="only these categories (repeatable)")
     ap.add_argument("--label", default="")
@@ -30,7 +32,7 @@ def main() -> None:
                         retrieval_mode=a.retrieval_mode,
                         judge_model=a.judge_model,
                         chunk_size=a.chunk_size, chunk_overlap=a.chunk_overlap,
-                        reindex=a.reindex, categories=a.category, label=a.label)
+                        query_rewrite=a.query_rewrite, reindex=a.reindex, categories=a.category, label=a.label)
     report = run_eval(params, lambda phase, done, total: print(f"\r{phase} {done}/{total}", end="", flush=True))
     print()
     path = save_report(report)

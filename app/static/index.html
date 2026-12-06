@@ -149,6 +149,10 @@
     </div>
     <div class="cats" id="cats"></div>
     <div class="row">
+      <label style="flex-direction:row;font-size:13px;cursor:pointer"><input type="checkbox" id="k-query_rewrite"> Rewrite follow-ups into standalone search queries</label>
+      <span class="hint">Stage 3: one extra LLM call per question with history</span>
+    </div>
+    <div class="row">
       <label style="flex-direction:row;font-size:13px;cursor:pointer"><input type="checkbox" id="k-reindex"> Re-index with these chunk settings first</label>
       <span class="hint warn" id="reindex-warn" hidden>Rebuilds the shared <code>chunks</code> table, so Chat will use the new chunks too.</span>
     </div>
@@ -189,12 +193,13 @@ function add(cls, text) {
   return el;
 }
 
-function renderSources(el, chunks) {
+function renderSources(el, chunks, searchQuery, question) {
   const d = document.createElement("details");
   d.className = "sources";
   d.hidden = !$("show-sources").checked;
   const s = document.createElement("summary");
-  s.textContent = `${chunks.length} retrieved chunks`;
+  s.textContent = `${chunks.length} retrieved chunks` +
+    (searchQuery && searchQuery !== question ? ` · searched: ${searchQuery}` : "");
   d.append(s);
   chunks.forEach((c, i) => {
     const div = document.createElement("div");
@@ -223,7 +228,7 @@ async function ask(question) {
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${res.status}`);
     bot.className = "msg bot";
     bot.textContent = data.answer;
-    renderSources(bot, data.chunks);
+    renderSources(bot, data.chunks, data.search_query, question);
     history.push({ role: "user", content: question }, { role: "assistant", content: data.answer });
   } catch (err) {
     bot.className = "msg bot error";
@@ -331,6 +336,7 @@ async function initEval() {
 
 function setKnobs(cfg) {
   KNOBS.forEach((k) => { if (cfg[k] != null) $("k-" + k).value = cfg[k]; });
+  $("k-query_rewrite").checked = cfg.query_rewrite ?? false; // older reports predate rewriting
   $("k-reindex").checked = false;
   $("reindex-warn").hidden = true;
 }
@@ -348,6 +354,7 @@ $("run-eval").addEventListener("click", async () => {
     const v = $("k-" + k).value.trim();
     body[k] = $("k-" + k).type === "number" ? Number(v) : v;
   });
+  body.query_rewrite = $("k-query_rewrite").checked;
   body.reindex = $("k-reindex").checked;
   const all = [...document.querySelectorAll("#cats input")];
   const picked = all.filter((c) => c.checked).map((c) => c.value);
@@ -405,7 +412,7 @@ function renderRuns() {
   const thead = el("tr", {},
     el("th", { textContent: "◉" }), el("th", { textContent: "When" }), el("th", { textContent: "Label" }),
     el("th", { className: "num", textContent: "k" }), el("th", { className: "num", textContent: "chunk" }),
-    el("th", { textContent: "LLM" }), el("th", { textContent: "Prompt" }), el("th", { textContent: "Retrieval" }), el("th", { className: "num", textContent: "n" }),
+    el("th", { textContent: "rewrite" }), el("th", { textContent: "LLM" }), el("th", { textContent: "Prompt" }), el("th", { textContent: "Retrieval" }), el("th", { className: "num", textContent: "n" }),
     ...METRICS.map(([, l]) => el("th", { className: "num", textContent: l })), el("th"));
   const tbody = el("tbody");
   runs.forEach((r) => {
@@ -430,6 +437,7 @@ function renderRuns() {
       el("td", { textContent: c.label || "" }),
       el("td", { className: "num", textContent: c.top_k }),
       el("td", { className: "num", textContent: `${c.chunk_size}/${c.chunk_overlap}` }),
+      el("td", { textContent: c.query_rewrite ? "on" : "off" }),
       el("td", { textContent: c.llm_model }),
       el("td", { textContent: c.prompt_style || "naive" }),
       el("td", { textContent: c.retrieval_mode || "vector" }),
@@ -465,6 +473,7 @@ async function showRun(id) {
   box.append(el("div", { className: "cfg", textContent:
     `LLM ${c.llm_model} · prompt ${c.prompt_style || "naive"} · retrieval ${c.retrieval_mode || "vector"} · judge ${c.judge_model} · embed ${c.embed_model} · k=${c.top_k} · ` +
     `chunks ${c.chunk_size}/${c.chunk_overlap}${c.reindexed ? " (re-indexed)" : ""} · ${c.n_chunks} chunks · ` +
+    `rewrite ${c.query_rewrite ? "on" : "off"} · ` +
     `${s.n} questions (${s.n_answerable} answerable) · ${rep.duration_s}s` + (s.errors ? ` · ${s.errors} errors` : "") +
     (base ? ` · deltas vs ${base.config.label || new Date(base.started_at).toLocaleString()}` : "") }));
 
@@ -520,6 +529,7 @@ function questionRow(r) {
   const body = el("div", { className: "body" });
   const block = (k, t) => body.append(el("div", {}, el("div", { className: "k", textContent: k }), el("div", { className: "t", textContent: t })));
   if (r.history?.length) block("History", r.history.map((m) => `${m.role}: ${m.content}`).join("\n"));
+  if (r.search_query && r.search_query !== r.question) block("Searched", r.search_query);
   if (r.error) block("Error", r.error);
   block("Expected", r.expected_answer);
   block("Bot answer", r.answer);

@@ -53,7 +53,7 @@ A second LLM (the **judge**, `JUDGE_MODEL`, which defaults to `LLM_MODEL`) reads
 
 ### Correctness: "Is the answer *right*?"
 
-The judge compares the bot's answer with `expected_answer`. For q01, "Business plan cost if billed annually?", the expected answer is **$12 per seat per month**:
+The judge compares the bot's answer with `expected_answer`. For `follow_up` questions it also sees the earlier turns, since a question like "How do I fix it?" can't be graded without knowing what "it" is. For q01, "Business plan cost if billed annually?", the expected answer is **$12 per seat per month**:
 
 | Bot says | Verdict | Score |
 |---|---|---|

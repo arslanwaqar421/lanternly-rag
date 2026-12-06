@@ -11,6 +11,8 @@ describe what users actually get. Per question we record:
   Generation (LLM-as-judge, temperature 0):
     correctness   answer vs `expected_answer`: correct=1, partial=0.5, incorrect=0.
                   For unanswerable questions, "correct" means the bot declined to answer.
+                  The judge also sees prior turns, so a follow-up like "How do I fix it?"
+                  is graded knowing what "it" refers to.
     faithfulness  are the answer's claims supported by what the bot was shown: the
                   retrieved chunks plus the earlier turns of the conversation? 1 or 0.
                   History counts as grounding because the bot legitimately sees it: a
@@ -40,7 +42,7 @@ CORRECTNESS_SCORES = {"correct": 1.0, "partial": 0.5, "incorrect": 0.0}
 
 JUDGE_CORRECTNESS = """You grade a support chatbot's answer against a reference answer.
 
-Question: {question}
+{history_block}Question: {question}
 Reference answer: {expected}
 Is the question answerable from the docs? {answerable}
 Chatbot answer: {answer}
@@ -156,8 +158,9 @@ def evaluate_one(pipeline: RAGPipeline, item: dict, judge_model: str) -> Questio
     found, recall, hit, rr = retrieval_metrics(item["evidence"], answer.chunks)
 
     c = _judge(JUDGE_CORRECTNESS.format(
-        question=item["question"], expected=item["expected_answer"],
-        answerable="yes" if item["answerable"] else "no", answer=answer.text), judge_model)
+        history_block=format_history(history), question=item["question"],
+        expected=item["expected_answer"], answerable="yes" if item["answerable"] else "no",
+        answer=answer.text), judge_model)
     c_verdict = str(c.get("verdict", "unparsed")).lower()
 
     context = "\n\n---\n\n".join(ch.content for ch in answer.chunks)

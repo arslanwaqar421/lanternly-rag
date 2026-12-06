@@ -486,7 +486,7 @@ async function showRun(id) {
     el("small", { textContent: c.label ? `· ${c.label}` : "" })));
   box.append(el("div", { className: "cfg", textContent:
     `LLM ${c.llm_model} · prompt ${c.prompt_style || "naive"} · retrieval ${c.retrieval_mode || "vector"} · judge ${c.judge_model} · embed ${c.embed_model} · k=${c.top_k} · ` +
-    `chunks ${c.chunk_size}/${c.chunk_overlap}${c.reindexed ? " (re-indexed)" : ""} · ${c.n_chunks} chunks · ` +
+    `chunks ${chunkDesc(c)}${c.reindexed ? " (re-indexed)" : ""} · ${c.n_chunks} chunks · ` +
     `rewrite ${c.query_rewrite ? "on" : "off"} · ` +
     `${s.n} questions (${s.n_answerable} answerable) · ${rep.duration_s}s` + (s.errors ? ` · ${s.errors} errors` : "") +
     (base ? ` · deltas vs ${base.config.label || new Date(base.started_at).toLocaleString()}` : "") }));
